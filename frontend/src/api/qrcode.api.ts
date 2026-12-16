@@ -45,7 +45,7 @@ export async function downloadEventQRCodeFile(
 // --- Guest-facing (public, no auth) ------------------------------------
 
 export async function getScannedEvent(token: string): Promise<ScannedEvent> {
-  const response = await apiClient.get<ApiResponse<ScannedEvent>>(`/qr/${token}/`);
+  const response = await apiClient.get<ApiResponse<ScannedEvent>>(`/qr/${encodeURIComponent(token)}/`);
   return response.data.data;
 }
 
@@ -63,7 +63,7 @@ export async function matchSelfie(
   }
 
   const response = await apiClient.post<ApiResponse<SelfieMatchResult>>(
-    `/qr/${token}/selfie/`,
+    `/qr/${encodeURIComponent(token)}/selfie/`,
     formData,
     MULTIPART_CONFIG
   );

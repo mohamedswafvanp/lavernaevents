@@ -83,8 +83,14 @@ export default function PortalDashboard() {
     isError: overviewError,
     refetch: refetchOverview,
   } = useOrganizerInvitationOverview();
-  const { data: eventsPage, isLoading: eventsLoading } = useEvents(1);
-  const recentEvents = (eventsPage?.events ?? []).slice(0, 3);
+  // Upcoming events, soonest first; with none, the latest past ones.
+  const upcoming = useEvents({ page: 1, when: "upcoming" });
+  const latest = useEvents(1);
+  const hasUpcoming = (upcoming.data?.events.length ?? 0) > 0;
+  const shown = hasUpcoming ? upcoming : latest;
+  const eventsLoading = upcoming.isLoading || (!hasUpcoming && latest.isLoading);
+  const eventsFailed = !eventsLoading && !shown.data && shown.isError;
+  const recentEvents = (shown.data?.events ?? []).slice(0, 3);
 
   const statTiles = [
     { label: "Events", value: overview?.total_events, icon: CalendarDays },
@@ -295,7 +301,7 @@ export default function PortalDashboard() {
 
           <div className="mt-8 flex items-center justify-between">
             <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-400">
-              Recent events
+              {hasUpcoming ? "Upcoming events" : "Recent events"}
             </p>
             {recentEvents.length > 0 && (
               <Link to="/portal/events" className="inline-flex items-center gap-1 text-sm font-semibold text-[var(--brand-pink)]">
@@ -313,7 +319,13 @@ export default function PortalDashboard() {
               </div>
             )}
 
-            {!eventsLoading && recentEvents.length === 0 && (
+            {eventsFailed && (
+              <p className="py-6 text-center text-sm text-rose-600" role="alert">
+                Couldn't load your events. Check your connection and reload the page.
+              </p>
+            )}
+
+            {!eventsLoading && !eventsFailed && recentEvents.length === 0 && (
               <div className="py-6 text-center">
                 <span
                   className="mx-auto flex h-12 w-12 items-center justify-center rounded-full"

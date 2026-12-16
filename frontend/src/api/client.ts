@@ -170,6 +170,16 @@ export function setSessionExpiredHandler(handler: () => void) {
 apiClient.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
+    // File downloads ask for a Blob, so the server's JSON error arrives as
+    // one too: read it, so pages can show the server's message.
+    if (error.response?.data instanceof Blob) {
+      try {
+        error.response.data = JSON.parse(await error.response.data.text());
+      } catch {
+        /* not JSON - keep the fallback message */
+      }
+    }
+
     const originalRequest = error.config as RetriableRequestConfig | undefined;
 
     if (

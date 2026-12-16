@@ -9,6 +9,7 @@ import { useScannedEvent, useSelfieMatchMutation } from "@/queries/useQRCodeQuer
 import { getGuestMediaDownloadHref } from "@/api/qrcode.api";
 import { resolveMediaUrl } from "@/lib/media";
 import { resizeImageForUpload } from "@/lib/resizeImage";
+import { TOKEN_SHAPE } from "@/lib/linkToken";
 import { getApiErrorMessage } from "@/lib/apiError";
 import { formatEventDate } from "@/lib/eventDisplay";
 import type { GuestMatchedMedia } from "@/types/qrcode.types";
@@ -147,7 +148,8 @@ function MatchingView({ reduce }: { reduce: boolean }) {
  * matching is quick on mobile data.
  */
 export default function ScanEvent() {
-  const { token } = useParams<{ token: string }>();
+  const { token: linkToken } = useParams<{ token: string }>();
+  const token = linkToken && TOKEN_SHAPE.test(linkToken) ? linkToken : undefined;
   const reduce = !!useReducedMotion();
   const fileInputRef = useRef<HTMLInputElement>(null);
   // true while the guest is adding one more selfie to the ones already used
@@ -238,7 +240,7 @@ export default function ScanEvent() {
   if (eventError || !event) {
     // 404 = switched off or wrong link; anything else (no signal, server
     // asleep) is temporary and must not tell the guest the code is dead.
-    const inactive = isNotFound(eventErrorObject);
+    const inactive = !token || isNotFound(eventErrorObject);
 
     return (
       <div className="gradient-mesh-subtle flex min-h-dvh flex-col items-center justify-center px-5 text-center">
