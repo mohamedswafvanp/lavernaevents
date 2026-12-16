@@ -4,7 +4,7 @@ Every provider handler is replaced with a mock: no SMS, email or call is
 made. Run:  python manage.py test notifications --settings=config.test_settings
 """
 
-from datetime import date, time, timedelta
+from datetime import time, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
 from unittest import mock
@@ -13,6 +13,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.utils import timezone
 
+from common.testing import future_date
 from events.models import Event
 from guests.models import Guest
 from invitations.models import InvitationSend
@@ -25,6 +26,7 @@ from memberships.utils import LimitExceededError
 from . import services
 from .models import NotificationLog
 from .services import NotificationError, send_active_template_to_guest
+
 
 
 class SendQuotaTests(TestCase):
@@ -46,7 +48,7 @@ class SendQuotaTests(TestCase):
         )
         self.event = Event.objects.create(
             organizer=self.organizer, name="Party", event_type="BIRTHDAY",
-            event_date=date(2026, 12, 24), event_time=time(18, 0), status="PUBLISHED",
+            event_date=future_date(), event_time=time(18, 0), status="PUBLISHED",
         )
         self.guest = Guest.objects.create(event=self.event, name="Guest A", mobile_number="919000000501")
         self.guest_b = Guest.objects.create(event=self.event, name="Guest B", mobile_number="919000000502")

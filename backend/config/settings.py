@@ -561,6 +561,10 @@ FRONTEND_GUEST_RESPONSE_URL = config(
 
 DEFAULT_COUNTRY_CODE = config("DEFAULT_COUNTRY_CODE", default="91")
 
+# Guests can answer the RSVP until the end of this many days after the
+# event date (local time); invitations and reminders stop after the event date.
+RSVP_CLOSE_DAYS_AFTER_EVENT = config("RSVP_CLOSE_DAYS_AFTER_EVENT", default=1, cast=int)
+
 # Public address of THIS backend (used in invitation image links and the
 # WhatsApp share preview). On Render this is your https://<name>.onrender.com URL.
 PUBLIC_BACKEND_URL = config("PUBLIC_BACKEND_URL", default="")

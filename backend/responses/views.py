@@ -176,7 +176,7 @@ class InvitationResponsePageView(APIView):
             guest = submit_guest_response(
                 response_token=response_token,
                 response_value=serializer.validated_data["response"],
-                reason=serializer.validated_data.get("reason", ""),
+                reason=serializer.validated_data.get("reason"),
             )
 
         except ResponseError as error:

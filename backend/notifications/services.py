@@ -57,6 +57,7 @@ BULK_STOP_CODES = {
     "voice_unavailable",
     "sms_not_configured",
     "event_not_active",
+    "event_date_passed",
 }
 
 
@@ -851,6 +852,12 @@ def send_active_template_to_guest(
             f"This event is {event.get_status_display().lower()}, so invitations can't be sent. "
             "Re-open the event first.",
             code="event_not_active",
+        )
+
+    if event.event_date < timezone.localdate():
+        raise NotificationError(
+            "This event's date has passed, so invitations and reminders can't be sent.",
+            code="event_date_passed",
         )
 
     if channel == NotificationLog.Channel.VOICE_CALL:

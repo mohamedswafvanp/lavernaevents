@@ -50,6 +50,7 @@ ERROR_STATUS_MAP = {
     "invitation_limit_exceeded": status.HTTP_409_CONFLICT,
     "platform_pool_exhausted": status.HTTP_503_SERVICE_UNAVAILABLE,
     "event_not_active": status.HTTP_409_CONFLICT,
+    "event_date_passed": status.HTTP_409_CONFLICT,
     "not_retryable": status.HTTP_409_CONFLICT,
     "guest_already_responded": status.HTTP_409_CONFLICT,
     "no_previous_invitation": status.HTTP_409_CONFLICT,

@@ -354,3 +354,34 @@ class RenderFailureTests(SendFixture):
         self.guest.refresh_from_db()
         self.assertEqual(self.guest.invitation_status, "FAILED")
         self.assertIsNone(cache.get(lock_key(self.guest.pk, "SMS")))
+
+
+class PastEventTests(SendFixture):
+    """F-06: nothing is sent for an event whose date has passed."""
+
+    def move_event(self, days_from_today):
+        Event.objects.filter(pk=self.event.pk).update(event_date=timezone.localdate() + timedelta(days=days_from_today))
+
+    def test_single_send_after_the_event_date_is_refused(self):
+        self.move_event(-1)
+
+        response = self.send()
+
+        self.assertEqual(response.status_code, 409)
+        self.assertIn("date has passed", response.data["message"])
+        self.post.assert_not_called()
+        self.assertEqual(self.used(), 0)
+
+    def test_bulk_after_the_event_date_stops_at_once(self):
+        self.move_event(-1)
+
+        data = self.bulk(select_all=True).data["data"]
+
+        self.assertTrue(data["stopped"])
+        self.assertEqual(data["sent"], 0)
+        self.post.assert_not_called()
+
+    def test_sending_on_the_event_day_still_works(self):
+        self.move_event(0)
+
+        self.assertEqual(self.send().status_code, 201)

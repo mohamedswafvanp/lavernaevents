@@ -7,7 +7,7 @@ schedules, audit rows, the retry cap) is real database work.
 Run:  python manage.py test invitations --settings=config.test_settings
 """
 
-from datetime import date, time, timedelta
+from datetime import time, timedelta
 from types import SimpleNamespace
 from unittest import mock
 
@@ -15,6 +15,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.utils import timezone
 
+from common.testing import future_date
 from events.models import Event
 from guests.models import Guest
 from notifications.services import NotificationError
@@ -22,6 +23,7 @@ from notifications.services import NotificationError
 from . import tasks
 from .models import InvitationSend, ReminderSchedule
 from .services import InvitationError
+
 
 SEND_PATH = "notifications.services.send_reminder_to_guest"
 ACTIVE_PATH = "invitations.services.get_active_filled_template"
@@ -38,7 +40,7 @@ class ReminderTaskTests(TestCase):
 
         self.event = Event.objects.create(
             organizer=self.organizer, name="Reception", event_type="WEDDING",
-            event_date=date(2026, 12, 20), event_time=time(19, 0), status="PUBLISHED",
+            event_date=future_date(), event_time=time(19, 0), status="PUBLISHED",
         )
         self.guest = Guest.objects.create(event=self.event, name="Guest A", mobile_number="919000000301")
         ReminderSchedule.objects.create(event=self.event, guest=self.guest, delay_hours=24)

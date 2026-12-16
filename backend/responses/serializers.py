@@ -45,10 +45,10 @@ class SubmitResponseSerializer(serializers.Serializer):
         required=True,
     )
     # Optional note for the host, only kept when the answer is REJECTED.
+    # Absent = keep the reason already given; "" (or only spaces) = clear it.
     reason = serializers.CharField(
         required=False,
         allow_blank=True,
-        default="",
         max_length=300,
         trim_whitespace=True,
     )
