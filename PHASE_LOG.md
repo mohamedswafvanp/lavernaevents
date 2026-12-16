@@ -50,7 +50,29 @@ Noticed during Phase 3, not fixed:
 - Reminder schedule endpoints and template upload/fill still have no API tests (W2 list); `EventInvitationListView` N+1 (F18), PDF Malayalam font (F19), F20/F21 untouched.
 
 ## Phase 4: Frontend, content and legal
-**Status:** not started
+**Status:** 4A (backend) code complete on `phase-4-content-legal` (2026-12-17), branched from `phase-3-messaging` (stacked: Phases 1–3 merge/deploy first or together); 4B (frontend) and 4C (content/legal/SEO) not started. Not pushed, merged or deployed.
+
+Decided 2026-12-17: voice top-ups blocked and voice rows hidden; face-data retention 90 days (`FACE_DATA_RETENTION_DAYS`); consent wording for the selfie page approved (after the in-memory fix below); "Courts at Kochi" stays, flagged for a lawyer; GST sentence kept only if nothing adds tax at checkout.
+
+Done (4A backend):
+- **F5-B**: one active template per event. `ActiveFilledTemplate.organizer` OneToOne → ForeignKey (`related_name="active_templates"`; the old reverse accessor was unused) + `UniqueConstraint(organizer, event)`. `GET/DELETE /invitation-templates/active/` and `active/preview/` take `?event=<id>` (without it: the most recent row, as before); new `GET /invitation-templates/active/list/`. Sends, bulk and reminders pick the event's row; `active_template_wrong_event` is no longer raised.
+- **QR / face search**: organizer GET and switch-OFF work without a plan (`plan_includes_qr` in GET); switch-on and PNG/PDF still need it. Public scan, selfie and download answer 404 when the event is CANCELLED or the plan lacks `qr_code_enabled`. Selfie needs `consent=true` (400, `errors.consent`), answers 410 (`errors.event`) after the retention window, 413 above `MAX_SELFIE_REQUEST_BYTES`; scan landing returns `face_search_open`. Library loaded through `gallery.face_scan._load_library` (SystemExit → 503).
+- **Selfies never touch disk**: found that Django spooled uploads over 5 MB (`FILE_UPLOAD_MAX_MEMORY_SIZE`) to a temp file; the selfie endpoint now uses a memory-only upload handler (`qr_codes/uploads.py`). No storage, DB or log write ever held the selfie.
+- **Retention**: `manage.py purge_face_data [--days N] [--dry-run]` (batched, idempotent, photos kept); closed events are not rescanned; face-scan summary has `retention_closed`; organizer "scan again" answers 410. Events without a date are never closed (`event_date` is required today anyway).
+- Small fixes: CSV `csv.Error` → 400 `invalid_csv` (F-08); plan resolved once per CSV/contact import (F-04); category choices scoped to the event, no foreign category name echoed (F-05); event description ≤ 5000 / address ≤ 1000 (F-13, serializer only); export adds `decline_reason` (escaped) and `responded_at`; per-IP review cap 3/hour (L4); organizer lock in the legacy `get_or_create_invitation` (L6, no callers); admin templates expose `channel` + `body_text` (voice refused); login returns `_user_payload` with `profile_image` (F7); voice top-up checkout refused (409 `voice_unavailable`) and voice packs left out of the organizer list.
+
+Migrations: `invitations.0009_active_template_per_event` (AlterField OneToOne→FK + AddConstraint; brief lock on `active_filled_templates`; reversible only while each organizer has ≤ 1 row).
+
+Checks: 575 backend tests OK (was 488), `check` clean, no migration drift.
+
+Env (backend): `FACE_DATA_RETENTION_DAYS` (default 90).
+
+Notes:
+- **The per-IP review cap and the global hourly cap live in the cache: they hold across workers only with Redis (`REDIS_URL`).** Without it each worker counts on its own.
+- Deploy backend and frontend **together** for 4A+4B: the new backend refuses selfies without `consent=true`, which the current frontend does not send.
+- After deploy: `python manage.py purge_face_data --dry-run`, then without `--dry-run`; Phase 5 schedules it (daily is enough).
+- Not handled: a voice top-up order opened before this deploy and paid afterwards is still credited (manual refund); no such orders are expected (test data only).
+- Not verified: the migration on Postgres; row locks (SQLite in tests); the memory-only handler under gunicorn (same Django code path, tested with the test client).
 
 ## Phase 5: Production readiness (tests, workers, Redis, Sentry, backups, final audit, launch checklist)
 **Status:** not started
