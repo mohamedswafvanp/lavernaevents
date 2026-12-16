@@ -545,17 +545,16 @@ DEFAULT_COUNTRY_CODE = config("DEFAULT_COUNTRY_CODE", default="91")
 # Plivo voice callbacks). On Render this is your https://<name>.onrender.com URL.
 PUBLIC_BACKEND_URL = config("PUBLIC_BACKEND_URL", default="")
 
-# Cashfree Payment Gateway (UPI QR / UPI apps / cards / netbanking).
-# CASHFREE_ENV is "sandbox" (test money) or "production" (real money).
-# The webhook signature uses the same secret key, so there is no separate
-# webhook secret.
-CASHFREE_APP_ID = config("CASHFREE_APP_ID", default="")
-CASHFREE_SECRET_KEY = config("CASHFREE_SECRET_KEY", default="")
-CASHFREE_ENV = config("CASHFREE_ENV", default="sandbox")
-CASHFREE_API_VERSION = config("CASHFREE_API_VERSION", default="2025-01-01")
-# Send Cashfree the webhook address (notify_url) with every order. Switch
-# off (false) only to test; payments are still confirmed by the status page.
-CASHFREE_SEND_NOTIFY_URL = config("CASHFREE_SEND_NOTIFY_URL", default=True, cast=bool)
+# Razorpay (UPI / cards / netbanking). Test or live mode follows the key id
+# itself (rzp_test_... / rzp_live_...); there is no separate mode setting.
+# The key SECRET and the WEBHOOK secret never leave the server; only the key
+# id is sent to the browser.
+RAZORPAY_KEY_ID = config("RAZORPAY_KEY_ID", default="")
+RAZORPAY_KEY_SECRET = config("RAZORPAY_KEY_SECRET", default="")
+RAZORPAY_WEBHOOK_SECRET = config("RAZORPAY_WEBHOOK_SECRET", default="")
+# Online payments on/off. When on and DEBUG is False, startup needs the
+# three RAZORPAY_* variables (see config/startup_checks.py).
+PAYMENTS_ENABLED = config("PAYMENTS_ENABLED", default=True, cast=bool)
 
 # Voice calls go through Plivo.
 PLIVO_AUTH_ID = config("PLIVO_AUTH_ID", default="")

@@ -10,6 +10,30 @@ class CreateCheckoutSessionSerializer(serializers.Serializer):
     plan_slug = serializers.SlugField(required=True)
 
 
+GATEWAY_STATES = ("paid", "pending", "unpaid", "unknown")
+
+
+def _gateway_state(record) -> str:
+    """Set by the status/verify services. "unpaid" (show "nothing was
+    charged") only ever comes from Razorpay itself; anything not checked
+    is "unknown"."""
+
+    state = getattr(record, "gateway_state", None)
+
+    if state in GATEWAY_STATES:
+        return state
+
+    return "paid" if record.status == "PAID" else "unknown"
+
+
+class VerifyCheckoutSerializer(serializers.Serializer):
+    """The three fields Razorpay Checkout hands to its success handler."""
+
+    razorpay_order_id = serializers.CharField(max_length=100)
+    razorpay_payment_id = serializers.CharField(max_length=100)
+    razorpay_signature = serializers.CharField(max_length=200)
+
+
 class PaymentSerializer(serializers.ModelSerializer):
     """Serializer for reading payment record details."""
 
@@ -24,6 +48,8 @@ class PaymentSerializer(serializers.ModelSerializer):
         read_only=True,
     )
 
+    gateway_state = serializers.SerializerMethodField()
+
     class Meta:
         model = Payment
         fields = (
@@ -33,9 +59,13 @@ class PaymentSerializer(serializers.ModelSerializer):
             "amount",
             "currency",
             "status",
+            "gateway_state",
             "created_at",
         )
         read_only_fields = fields
+
+    def get_gateway_state(self, obj) -> str:
+        return _gateway_state(obj)
 
 
 # ---------------------------------------------------------------------
@@ -71,6 +101,8 @@ class TopupPurchaseSerializer(serializers.ModelSerializer):
         read_only=True,
     )
 
+    gateway_state = serializers.SerializerMethodField()
+
     class Meta:
         model = TopupPurchase
         fields = (
@@ -81,9 +113,13 @@ class TopupPurchaseSerializer(serializers.ModelSerializer):
             "order_id",
             "amount",
             "status",
+            "gateway_state",
             "created_at",
         )
         read_only_fields = fields
+
+    def get_gateway_state(self, obj) -> str:
+        return _gateway_state(obj)
 
 
 # ---------------------------------------------------------------------

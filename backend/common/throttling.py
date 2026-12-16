@@ -8,7 +8,7 @@ called, so no view file needs editing:
   the table VIEW_RULES below (keyed by the view's class name) is used;
 * every request is ALSO counted against a generous catch-all
   ("user" for signed-in people, "anon" per IP for everyone else);
-* webhook views (signature-checked, called by Cashfree/Plivo servers) are
+* webhook views (signature-checked, called by Razorpay/Plivo servers) are
   exempt, because many requests legitimately come from a few shared IPs.
 
 ``kind`` is what the counter is keyed on:
@@ -64,9 +64,9 @@ VIEW_RULES = {
     "SendPendingWhatsAppReminderView": (("send", "user"),),
 }
 
-# Called by Cashfree / Plivo servers; protected by signature checks instead.
+# Called by Razorpay / Plivo servers; protected by signature checks instead.
 EXEMPT_VIEWS = frozenset(
-    {"CashfreeWebhookView", "VoiceAnswerView", "PlivoCallStatusCallbackView"}
+    {"RazorpayWebhookView", "VoiceAnswerView", "PlivoCallStatusCallbackView"}
 )
 
 # Methods that never change anything are not counted against "send"/"upload"
