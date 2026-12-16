@@ -50,12 +50,14 @@ export async function getScannedEvent(token: string): Promise<ScannedEvent> {
 }
 
 /** One selfie, or up to 3 of the same guest (front and slightly to each
- * side): the server uses whichever matches a photo best. */
+ * side): the server uses whichever matches a photo best. Call only after
+ * the guest ticked the consent box; the server refuses without it. */
 export async function matchSelfie(
   token: string,
   selfies: File | File[]
 ): Promise<SelfieMatchResult> {
   const formData = new FormData();
+  formData.append("consent", "true");
   for (const selfie of Array.isArray(selfies) ? selfies : [selfies]) {
     formData.append("selfie", selfie);
   }
