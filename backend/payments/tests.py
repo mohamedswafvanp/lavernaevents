@@ -14,7 +14,9 @@ from decimal import Decimal
 from unittest import mock
 
 import requests
+from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.utils import timezone
 from razorpay.errors import BadRequestError, SignatureVerificationError
@@ -120,6 +122,7 @@ class FakeRazorpay:
 )
 class RazorpayTestBase(TestCase):
     def setUp(self):
+        cache.clear()  # throttle counters
         self.user = self.make_organizer("9000000051", "org51@example.com")
         self.plan = MembershipPlan.objects.create(
             name="Gold", slug="gold", price=Decimal("999.00"), duration_days=30,
@@ -925,6 +928,79 @@ class TopupTests(RazorpayTestBase):
         self.subscription.delete()
 
         self.assertEqual(self.topup_status(order_id)["status"], "PAID")
+
+
+# ---------------------------------------------------------------------
+# Throttles (M5)
+# ---------------------------------------------------------------------
+
+def _rates(**overrides):
+    rest = dict(settings.REST_FRAMEWORK)
+    rest["DEFAULT_THROTTLE_RATES"] = {**rest["DEFAULT_THROTTLE_RATES"], **overrides}
+    return rest
+
+
+class ThrottleTests(RazorpayTestBase):
+    def test_default_rates(self):
+        rates = settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]
+
+        self.assertEqual(rates["payment_create"], "10/min")
+        self.assertEqual(rates["payment_status"], "60/min")
+
+    def test_create_is_limited_per_user(self):
+        with override_settings(REST_FRAMEWORK=_rates(payment_create="2/min")):
+            codes = [
+                self.client.post(
+                    "/api/payments/create-checkout-session/", {"plan_slug": "gold"}, format="json"
+                ).status_code
+                for _ in range(3)
+            ]
+
+            # Another user has their own allowance.
+            other = self.make_organizer("9000000052", "org52@example.com")
+            other_client = APIClient()
+            other_client.force_authenticate(other)
+            other_code = other_client.post(
+                "/api/payments/create-checkout-session/", {"plan_slug": "gold"}, format="json"
+            ).status_code
+
+        self.assertEqual(codes, [201, 201, 429])
+        self.assertEqual(other_code, 201)
+
+    def test_topup_create_shares_the_create_limit(self):
+        with override_settings(REST_FRAMEWORK=_rates(payment_create="1/min")):
+            self.client.post(
+                "/api/payments/create-checkout-session/", {"plan_slug": "gold"}, format="json"
+            )
+            response = self.client.post(
+                "/api/payments/topup/create-checkout-session/", {"pack_id": 1}, format="json"
+            )
+
+        self.assertEqual(response.status_code, 429)
+
+    def test_status_and_verify_are_limited(self):
+        order_id = self.create_plan_order()
+
+        with override_settings(REST_FRAMEWORK=_rates(payment_status="2/min")):
+            codes = [self.client.get(f"/api/payments/status/{order_id}/").status_code for _ in range(2)]
+            codes.append(self.client.post("/api/payments/verify/", {}, format="json").status_code)
+            codes.append(self.client.get(f"/api/payments/topup/status/{order_id}/").status_code)
+
+        self.assertEqual(codes, [200, 200, 429, 429])
+
+    def test_webhook_is_never_throttled(self):
+        body = b'{"event": "refund.created", "payload": {}}'
+
+        with override_settings(REST_FRAMEWORK=_rates(anon="1/min")):
+            codes = [
+                APIClient().post(
+                    "/api/payments/webhook/", data=body, content_type="application/json",
+                    HTTP_X_RAZORPAY_SIGNATURE=sign_webhook(body),
+                ).status_code
+                for _ in range(3)
+            ]
+
+        self.assertEqual(codes, [200, 200, 200])
 
 
 # ---------------------------------------------------------------------

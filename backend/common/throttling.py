@@ -62,6 +62,12 @@ VIEW_RULES = {
     "SendBulkInvitationsView": (("send", "user"),),
     "SendReminderView": (("send", "user"),),
     "SendPendingWhatsAppReminderView": (("send", "user"),),
+    # Payments: every call reaches Razorpay's API
+    "CreateCheckoutSessionView": (("payment_create", "user"),),
+    "CreateTopupCheckoutSessionView": (("payment_create", "user"),),
+    "PaymentStatusView": (("payment_status", "user"),),
+    "TopupPurchaseStatusView": (("payment_status", "user"),),
+    "VerifyCheckoutView": (("payment_status", "user"),),
 }
 
 # Called by Razorpay / Plivo servers; protected by signature checks instead.
