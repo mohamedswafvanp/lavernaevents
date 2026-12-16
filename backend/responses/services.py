@@ -104,6 +104,26 @@ def _sync_decline_notification(event, guest, reason: str) -> None:
         ).delete()
 
 
+def set_contact_opt_out(response_token: str, opt_out: bool) -> Guest:
+    """The guest says "don't contact me again" (or takes it back) from their
+    invitation page. Works whatever the event's state: it only stops future
+    messages. Setting it again keeps the first time it was set."""
+
+    invitation = get_invitation_by_token(response_token)
+
+    with transaction.atomic():
+        guest = Guest.objects.select_for_update().get(pk=invitation.guest_id)
+
+        if opt_out and guest.contact_opt_out_at is None:
+            guest.contact_opt_out_at = timezone.now()
+            guest.save(update_fields=["contact_opt_out_at", "updated_at"])
+        elif not opt_out and guest.contact_opt_out_at is not None:
+            guest.contact_opt_out_at = None
+            guest.save(update_fields=["contact_opt_out_at", "updated_at"])
+
+    return guest
+
+
 def submit_guest_response(response_token: str, response_value: str, reason: str | None = None) -> Guest:
     """Record a guest's Accept/Reject/Maybe response using their invitation token.
 

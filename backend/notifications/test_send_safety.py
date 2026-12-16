@@ -385,3 +385,50 @@ class PastEventTests(SendFixture):
         self.move_event(0)
 
         self.assertEqual(self.send().status_code, 201)
+
+
+class OptedOutGuestTests(SendFixture):
+    """A guest who asked not to be contacted is skipped on every channel."""
+
+    def setUp(self):
+        super().setUp()
+        Guest.objects.filter(pk=self.guests[1].pk).update(contact_opt_out_at=timezone.now())
+
+    def test_single_send_is_refused_on_every_channel(self):
+        for channel in ("SMS", "WHATSAPP", "EMAIL"):
+            with self.subTest(channel=channel):
+                response = self.send(guest=self.guests[1], channel=channel)
+
+                self.assertEqual(response.status_code, 409)
+                self.assertIn("asked not to be contacted", response.data["message"])
+
+        self.post.assert_not_called()
+        self.assertEqual(self.used(), 0)
+        self.assertFalse(NotificationLog.objects.exists())
+
+    def test_bulk_skips_and_names_the_reason(self):
+        data = self.bulk(select_all=True).data["data"]
+
+        self.assertEqual(data["sent"], 2)
+        self.assertEqual(data["skipped"], 1)
+        skipped = [r for r in data["results"] if r["outcome"] == "skipped"][0]
+        self.assertEqual(skipped["guest_id"], self.guests[1].pk)
+        self.assertEqual(skipped["message"], "Asked not to be contacted.")
+
+    def test_opt_out_during_a_bulk_run_is_respected(self):
+        # The guest row was loaded before the opt-out; the fresh check wins.
+        guest = Guest.objects.get(pk=self.guests[0].pk)
+        Guest.objects.filter(pk=guest.pk).update(contact_opt_out_at=timezone.now())
+
+        with self.assertRaises(services.NotificationError) as raised:
+            services.send_active_template_to_guest(self.event, guest, self.organizer, channel="SMS")
+
+        self.assertEqual(raised.exception.code, "guest_opted_out")
+
+    def test_organizer_guest_list_shows_the_opt_out(self):
+        response = self.client.get(f"/api/events/{self.event.pk}/guests/")
+
+        self.assertEqual(response.status_code, 200)
+        rows = {row["id"]: row for row in response.data["data"]}
+        self.assertIsNotNone(rows[self.guests[1].pk]["contact_opt_out_at"])
+        self.assertIsNone(rows[self.guests[0].pk]["contact_opt_out_at"])

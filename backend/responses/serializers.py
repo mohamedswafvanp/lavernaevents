@@ -30,11 +30,19 @@ class InvitationPublicSerializer(serializers.Serializer):
     # own answer, shown back to them so they can edit it.
     decline_reason = serializers.CharField(allow_blank=True, required=False, default="")
     already_responded = serializers.BooleanField()
-    # False once the event is cancelled or completed.
+    # False once the event is cancelled or completed, or its RSVP window ended.
     responses_open = serializers.BooleanField()
+    # True when this guest asked not to be contacted again.
+    contact_opted_out = serializers.BooleanField()
     is_cancelled = serializers.BooleanField()
     calendar_url = serializers.CharField()
     google_calendar_url = serializers.CharField()
+
+
+class ContactOptOutSerializer(serializers.Serializer):
+    """{"opt_out": true} stops all further messages; false takes it back."""
+
+    opt_out = serializers.BooleanField(required=False, default=True)
 
 
 class SubmitResponseSerializer(serializers.Serializer):

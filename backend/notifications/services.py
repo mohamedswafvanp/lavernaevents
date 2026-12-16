@@ -74,12 +74,15 @@ def voice_unavailable_error() -> "NotificationError":
     return NotificationError(VOICE_UNAVAILABLE_MESSAGE, code="voice_unavailable")
 
 
+GUEST_OPTED_OUT_MESSAGE = "This guest asked not to be contacted again, so nothing was sent."
+
 # Per-guest errors a bulk run reports as "skipped" (nothing was attempted
 # for that guest), with the short reason shown in the results list.
 BULK_SKIP_MESSAGES = {
     "missing_email": "No email address.",
     "send_in_progress": "Already being sent by another send.",
     "recently_sent": "Sent a moment ago.",
+    "guest_opted_out": "Asked not to be contacted.",
 }
 
 
@@ -859,6 +862,11 @@ def send_active_template_to_guest(
             "This event's date has passed, so invitations and reminders can't be sent.",
             code="event_date_passed",
         )
+
+    # The guest asked not to be contacted again (read fresh: they may have
+    # opted out after this guest row was loaded, e.g. during a bulk run).
+    if Guest.objects.filter(pk=guest.pk, contact_opt_out_at__isnull=False).exists():
+        raise NotificationError(GUEST_OPTED_OUT_MESSAGE, code="guest_opted_out")
 
     if channel == NotificationLog.Channel.VOICE_CALL:
         raise voice_unavailable_error()

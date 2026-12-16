@@ -51,6 +51,7 @@ VIEW_RULES = {
     "InvitationResponsePageView": (("guest_public", "ip"),),
     "InvitationCalendarView": (("guest_public", "ip"),),
     "InvitationSharePreviewView": (("guest_public", "ip"),),
+    "InvitationOptOutView": (("guest_public", "ip"),),
     "PublicReviewsView": (("guest_public", "ip"),),
     "ScannedEventView": (("guest_public", "ip"),),
     "GuestSelfieMatchView": (("selfie", "ip"), ("selfie_hour", "ip")),

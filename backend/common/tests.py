@@ -192,6 +192,7 @@ EXPECTED_PUBLIC_VIEWS = {
     "MembershipPlanListView", "MembershipPlanDetailView",
     "RazorpayWebhookView",
     "InvitationResponsePageView", "InvitationCalendarView", "InvitationSharePreviewView",
+    "InvitationOptOutView",
     "PublicReviewsView",
     "ScannedEventView", "GuestSelfieMatchView", "GuestMediaDownloadView",
 }

@@ -45,6 +45,7 @@ ERROR_STATUS_MAP = {
     "voice_unavailable": status.HTTP_400_BAD_REQUEST,
     "send_in_progress": status.HTTP_409_CONFLICT,
     "recently_sent": status.HTTP_409_CONFLICT,
+    "guest_opted_out": status.HTTP_409_CONFLICT,
     "voice_call_limit_exceeded": status.HTTP_409_CONFLICT,
     "voice_call_not_available": status.HTTP_409_CONFLICT,
     "invitation_limit_exceeded": status.HTTP_409_CONFLICT,
