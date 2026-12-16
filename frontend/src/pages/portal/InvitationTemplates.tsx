@@ -114,7 +114,7 @@ export default function InvitationTemplates() {
           description={
             <>
               Select a template and fill it in once for an event. Then go to the Guests page,
-              choose how to send (WhatsApp, Email, SMS or Voice Call) and send.
+              choose how to send (WhatsApp, Email or SMS) and send.
               {usage && (
                 <span
                   className={cn(
@@ -541,7 +541,7 @@ function ActiveTemplatePanel({
             )}
 
             <p className="mt-4 rounded-xl bg-white/60 px-3 py-2 text-sm text-slate-500">
-              Next: open the Guests page, choose WhatsApp, Email, SMS or Voice Call, and send.
+              Next: open the Guests page, choose WhatsApp, Email or SMS, and send.
             </p>
 
             <div className="mt-auto flex flex-wrap gap-2 pt-5">

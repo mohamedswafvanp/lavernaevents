@@ -100,11 +100,14 @@ export default function PortalDashboard() {
   ];
 
   const chartData = overview
-    ? (Object.keys(overview.channel_performance) as InvitationChannelKey[]).map((channel) => ({
-        channel: CHANNEL_LABEL[channel],
-        Sent: overview.channel_performance[channel].sent,
-        Failed: overview.channel_performance[channel].failed,
-      }))
+    ? (Object.keys(overview.channel_performance) as InvitationChannelKey[])
+        .map((channel) => ({
+          channel: CHANNEL_LABEL[channel],
+          Sent: overview.channel_performance[channel].sent,
+          Failed: overview.channel_performance[channel].failed,
+        }))
+        // Voice is switched off: it shows only where there is old history.
+        .filter((row) => row.channel !== CHANNEL_LABEL.VOICE_CALL || row.Sent + row.Failed > 0)
     : [];
 
   const attentionEvents = overview?.events_needing_attention ?? [];
@@ -181,7 +184,7 @@ export default function PortalDashboard() {
             ))}
           </div>
 
-          {/* Invitation / template / voice-call quota usage. */}
+          {/* Invitation / template quota usage. */}
           <div className="mt-5 sm:mt-6">
             <UsageOverview />
           </div>

@@ -10,7 +10,6 @@ import {
   Images,
   LayoutTemplate,
   Mail,
-  PhoneCall,
   Tag,
   Users,
   X,
@@ -124,7 +123,6 @@ function PlanCardBody({
         <QuotaRow icon={<LayoutTemplate className="h-4 w-4" />}>
           {includedLabel(plan.template_limit, "invitation template")}
         </QuotaRow>
-        <QuotaRow icon={<PhoneCall className="h-4 w-4" />}>{includedLabel(plan.voice_call_limit, "voice call")}</QuotaRow>
       </div>
 
       <div className="mt-5 space-y-2 border-t border-slate-100 pt-5 sm:mt-6 sm:pt-6">
