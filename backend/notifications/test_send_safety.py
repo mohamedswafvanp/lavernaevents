@@ -330,3 +330,27 @@ class ThrottleRuleTests(TestCase):
         from django.conf import settings
 
         self.assertIn("render", settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"])
+
+
+class RenderFailureTests(SendFixture):
+    """F22: a card that cannot be rendered leaves a FAILED audit row."""
+
+    def test_render_failure_is_recorded_and_refunded(self):
+        from invitations.services import InvitationError
+
+        error = InvitationError("image rendering failed", code="render_failed")
+
+        with mock.patch.object(services, "_get_or_create_invitation_for_active", side_effect=error):
+            response = self.send()
+
+        self.assertEqual(response.status_code, 500)
+        self.post.assert_not_called()
+        self.assertEqual(self.used(), 0)
+
+        row = InvitationSend.objects.get()
+        self.assertEqual(row.status, InvitationSend.Status.FAILED)
+        self.assertEqual(row.failure_reason, "image rendering failed")
+
+        self.guest.refresh_from_db()
+        self.assertEqual(self.guest.invitation_status, "FAILED")
+        self.assertIsNone(cache.get(lock_key(self.guest.pk, "SMS")))

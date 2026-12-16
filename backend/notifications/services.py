@@ -899,7 +899,9 @@ def _reserve_and_send(event, guest, organizer, active, channel: str, is_reminder
         message = _build_message_for_channel(invitation, channel, is_reminder)
         log = CHANNEL_HANDLERS[channel](invitation, message, organizer, is_reminder=is_reminder)
 
-    except NotificationError as error:
+    except (NotificationError, InvitationError) as error:
+        # A provider refusal, or the card could not be rendered (F22): give
+        # the quota back and leave a FAILED audit row so reports show it.
         release_send_quota(reservation)
 
         _record_send(
