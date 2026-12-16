@@ -256,3 +256,67 @@ class Fast2SmsSafetyTests(SimpleTestCase):
 
         post.assert_not_called()
         self.assertEqual(caught.exception.code, "sms_international_unsupported")
+
+
+class DltTimeTests(SimpleTestCase):
+    """F17: the time fits an {#alphanumeric#} slot (no ':' or '-')."""
+
+    def test_on_the_hour(self):
+        from notifications.dlt import dlt_time
+
+        self.assertEqual(dlt_time(time(19, 0)), "7 PM")
+
+    def test_with_minutes_and_an_end(self):
+        from notifications.dlt import dlt_time
+
+        self.assertEqual(dlt_time(time(9, 30), time(12, 5)), "9 30 AM to 12 05 PM")
+
+    def test_midnight_and_noon(self):
+        from notifications.dlt import dlt_time
+
+        self.assertEqual(dlt_time(time(0, 0)), "12 AM")
+        self.assertEqual(dlt_time(time(12, 0)), "12 PM")
+
+    def test_output_passes_the_alphanumeric_cleaner_unchanged(self):
+        from notifications.dlt import dlt_time
+
+        value = dlt_time(time(19, 45), time(22, 0))
+
+        self.assertEqual(dlt_alphanumeric(value), value)
+
+    def test_time_slot_in_the_sms_payload_is_clean(self):
+        invitation = _invitation()
+        invitation.event.event_end_time = time(22, 0)
+        log = MagicMock()
+        env = {**{n: "" for n in OPTIONAL_ENV}, **BASE_ENV, "FAST2SMS_VARIABLES": "date,time"}
+
+        with patch.dict(os.environ, env), patch("requests.post", return_value=_ok_response()) as post:
+            services._send_via_fast2sms(invitation, log, invitation.guest)
+
+        self.assertEqual(post.call_args.kwargs["json"]["variables_values"], "20 Dec 2026|7 PM to 10 PM")
+
+
+class EmailFailureLogTests(SimpleTestCase):
+    """F12: a failed email is logged with ids only."""
+
+    def test_the_address_is_not_logged(self):
+        from django.core import mail
+
+        guest = SimpleNamespace(pk=41, email="asha.private@example.com", name="Asha Private")
+        invitation = MagicMock(pk=42, guest=guest, image_file=None)
+        log = MagicMock()
+
+        with patch.object(services.NotificationLog.objects, "create", return_value=log), \
+                patch.object(services, "build_email_identity", return_value=("From <f@example.com>", [])), \
+                patch.object(services, "build_invitation_html", return_value="<p>x</p>"), \
+                patch.object(services, "build_response_link", return_value="https://x/r"), \
+                patch.object(services, "build_invitation_image_link", return_value=""), \
+                patch.object(mail.EmailMultiAlternatives, "send", side_effect=OSError("550 asha.private@example.com rejected")):
+            with self.assertLogs("notifications.services", level="ERROR") as logs, \
+                    self.assertRaises(services.NotificationError):
+                services._send_via_email(invitation, "message", organizer=SimpleNamespace(full_name="Org"))
+
+        output = "\n".join(logs.output)
+        self.assertIn("guest=41", output)
+        self.assertNotIn("asha.private", output)
+        self.assertNotIn("Asha Private", output)

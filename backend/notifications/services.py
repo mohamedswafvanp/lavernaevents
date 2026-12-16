@@ -27,7 +27,7 @@ from memberships.utils import LimitExceededError
 
 from . import fast2sms
 from .send_lock import RECENTLY_SENT_MESSAGE, guest_channel_lock, recently_sent
-from .dlt import dlt_alphanumeric, join_variable_values
+from .dlt import dlt_alphanumeric, dlt_time, join_variable_values
 from .models import NotificationLog
 
 
@@ -504,7 +504,12 @@ def _send_via_email(invitation, message: str, organizer=None, is_reminder: bool 
         email.send(fail_silently=False)
 
     except Exception as exc:
-        logger.exception("Invitation email to %s failed", guest.email)
+        # Ids and the error type only: provider messages often repeat the
+        # address (F12). The full text stays on the organizer's own log row.
+        logger.error(
+            "Invitation email failed (guest=%s, invitation=%s): %s",
+            guest.pk, invitation.pk, exc.__class__.__name__,
+        )
 
         log.status = NotificationLog.Status.FAILED
         log.failure_reason = str(exc)[:255]
@@ -610,7 +615,7 @@ def _send_via_fast2sms(invitation, log, guest, is_reminder: bool = False) -> Not
             "name": dlt_alphanumeric(guest.name, fallback="Guest"),
             "event": dlt_alphanumeric(event.name, fallback="our event"),
             "date": event.event_date.strftime("%d %b %Y"),
-            "time": format_event_time(event),
+            "time": dlt_time(event.event_time, getattr(event, "event_end_time", None)),
             "venue": dlt_alphanumeric(event.venue_name or ""),
             "link": response_link,
         }

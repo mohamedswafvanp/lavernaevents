@@ -224,6 +224,16 @@ class NotificationInboxApiTests(DeclineReasonBase):
         self.assertTrue(note.is_read)
         self.assertIsNotNone(note.read_at)
 
+    def test_mark_read_keeps_updated_at_so_the_order_does_not_change(self):
+        note = self.inbox().get()
+        before = note.updated_at
+
+        self.client.post(reverse("organizer-notification-mark-read"), {"all": True}, format="json")
+
+        note.refresh_from_db()
+        self.assertTrue(note.is_read)
+        self.assertEqual(note.updated_at, before)
+
     def test_mark_read_cannot_touch_someone_elses_notification(self):
         response = self.client.post(
             reverse("organizer-notification-mark-read"), {"ids": [self.other_note.id]}, format="json"
