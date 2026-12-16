@@ -19,6 +19,10 @@ class BlankToNoneTimeField(serializers.TimeField):
         return super().run_validation(data)
 
 
+MAX_DESCRIPTION_CHARS = 5000
+MAX_ADDRESS_CHARS = 1000
+
+
 class EventSerializer(serializers.ModelSerializer):
     """Serializer for creating, updating, and reading events."""
 
@@ -49,6 +53,12 @@ class EventSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         )
+        # The model columns are unbounded TextFields; both are shown on the
+        # public RSVP page and in the calendar file, so cap them here (F-13).
+        extra_kwargs = {
+            "description": {"max_length": MAX_DESCRIPTION_CHARS},
+            "address": {"max_length": MAX_ADDRESS_CHARS},
+        }
 
     # ----- field level -------------------------------------------------
 
