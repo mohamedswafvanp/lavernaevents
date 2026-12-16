@@ -46,8 +46,9 @@ class NotificationLog(TimeStampedModel):
         choices=Channel.choices,
     )
 
-    wa_link = models.URLField(
-        max_length=1000,
+    # TextField, not URLField: the link carries the whole URL-encoded letter,
+    # which easily passes 1000 characters (Postgres enforces varchar limits).
+    wa_link = models.TextField(
         blank=True,
         help_text="Populated only for the WhatsApp channel.",
     )
