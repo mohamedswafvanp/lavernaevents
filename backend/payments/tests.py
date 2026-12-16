@@ -8,6 +8,7 @@ Run:  python manage.py test payments --settings=config.test_settings
 
 import hashlib
 import hmac
+import io
 import json
 from datetime import timedelta
 from decimal import Decimal
@@ -17,6 +18,7 @@ import requests
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
+from django.core.management import CommandError, call_command
 from django.test import TestCase, override_settings
 from django.utils import timezone
 from razorpay.errors import BadRequestError, SignatureVerificationError
@@ -928,6 +930,163 @@ class TopupTests(RazorpayTestBase):
         self.subscription.delete()
 
         self.assertEqual(self.topup_status(order_id)["status"], "PAID")
+
+
+# ---------------------------------------------------------------------
+# reconcile_payments command (H1 safety net; Phase 5 schedules it)
+# ---------------------------------------------------------------------
+
+class ReconcileCommandTests(RazorpayTestBase):
+    def run_command(self, *args):
+        out, err = io.StringIO(), io.StringIO()
+        call_command("reconcile_payments", *args, stdout=out, stderr=err)
+        return out.getvalue(), err.getvalue()
+
+    def age(self, order_id, **delta):
+        Payment.objects.filter(provider_order_id=order_id).update(created_at=timezone.now() - timedelta(**delta))
+
+    def test_failed_then_paid_is_settled(self):
+        order_id = self.create_plan_order()
+        Payment.objects.update(status=Payment.Status.FAILED)
+        self.gateway.pay(order_id)
+
+        out, err = self.run_command()
+
+        self.assertEqual(Payment.objects.get().status, Payment.Status.PAID)
+        self.assertTrue(self.active_subscriptions().exists())
+        self.assertIn("settled 1", out)
+        self.assertEqual(err, "")
+
+    def test_paid_topup_is_credited(self):
+        Subscription.objects.create(
+            user=self.user, plan=self.plan, status=Subscription.Status.ACTIVE,
+            expires_at=timezone.now() + timedelta(days=20),
+        )
+        pack = TopupPack.objects.create(
+            name="50", kind=TopupPack.Kind.INVITATIONS, quantity=50, price=Decimal("99.00")
+        )
+        response = self.client.post(
+            "/api/payments/topup/create-checkout-session/", {"pack_id": pack.pk}, format="json"
+        )
+        self.gateway.pay(response.json()["data"]["order_id"])
+
+        self.run_command()
+        self.run_command()
+
+        self.assertEqual(self.active_subscriptions().get().invitations_topup, 50)
+
+    def test_old_unpaid_order_is_closed_young_one_is_left_open(self):
+        old = self.create_plan_order()
+        self.age(old, hours=25)
+        Payment.objects.filter(provider_order_id=old).update(plan=MembershipPlan.objects.create(
+            name="Silver", slug="silver", price=Decimal("999.00")
+        ))
+        young = self.create_plan_order()
+
+        self.run_command()
+
+        closed = Payment.objects.get(provider_order_id=old)
+        self.assertEqual(closed.status, Payment.Status.FAILED)
+        self.assertEqual(closed.last_failure_reason, "Closed unpaid after 24 hours.")
+        self.assertEqual(Payment.objects.get(provider_order_id=young).status, Payment.Status.CREATED)
+
+    def test_closed_order_paid_later_is_still_settled(self):
+        order_id = self.create_plan_order()
+        self.age(order_id, hours=25)
+        self.run_command()
+        self.gateway.pay(order_id)
+
+        self.run_command()
+
+        self.assertEqual(Payment.objects.get().status, Payment.Status.PAID)
+
+    def test_payment_in_progress_is_left_alone(self):
+        order_id = self.create_plan_order()
+        self.age(order_id, hours=25)
+        self.gateway.pay(order_id, status="authorized")
+
+        self.run_command()
+
+        self.assertEqual(Payment.objects.get().status, Payment.Status.CREATED)
+
+    def test_idempotent_and_quiet(self):
+        order_id = self.create_plan_order()
+        self.gateway.pay(order_id)
+
+        first, _ = self.run_command()
+        second, second_err = self.run_command()
+        third, _ = self.run_command()
+
+        self.assertIn("settled 1", first)
+        self.assertEqual((second, second_err, third), ("", "", ""))
+        self.assertEqual(Subscription.objects.filter(user=self.user).count(), 1)
+
+    def test_nothing_to_do_prints_nothing(self):
+        self.create_plan_order()  # young and unpaid
+
+        self.assertEqual(self.run_command(), ("", ""))
+
+    def test_verbose_prints_a_summary(self):
+        out, _ = self.run_command("-v", "2")
+
+        self.assertIn("checked 0", out)
+
+    def test_dry_run_changes_nothing(self):
+        order_id = self.create_plan_order()
+        self.gateway.pay(order_id)
+
+        out, _ = self.run_command("--dry-run")
+
+        self.assertIn("dry run", out)
+        self.assertEqual(Payment.objects.get().status, Payment.Status.CREATED)
+
+    def test_gateway_down_is_reported_and_changes_nothing(self):
+        self.create_plan_order()
+        self.gateway.down = True
+
+        out, err = self.run_command()
+
+        self.assertIn("errors 1", err)
+        self.assertEqual(Payment.objects.get().status, Payment.Status.CREATED)
+
+    def test_old_and_cashfree_rows_are_not_sent_to_razorpay(self):
+        old = self.create_plan_order()
+        self.age(old, days=8)
+        Payment.objects.create(
+            user=self.user, plan=MembershipPlan.objects.create(name="S", slug="s", price=Decimal("9.00")),
+            provider=PaymentProvider.CASHFREE, provider_order_id="PLAN_cf", amount=Decimal("9.00"),
+        )
+        calls_before = len(self.gateway.calls)
+
+        self.run_command()
+
+        self.assertEqual(len(self.gateway.calls), calls_before)
+
+    def test_limit_caps_the_work(self):
+        self.create_plan_order()
+        TopupPurchase.objects.create(
+            user=self.user,
+            pack=TopupPack.objects.create(name="p", kind=TopupPack.Kind.INVITATIONS, quantity=1, price=1),
+            provider_order_id=services._client().order.create(
+                {"amount": 100, "currency": "INR", "receipt": "topup_x", "notes": {}}
+            )["id"],
+            amount=Decimal("1.00"),
+        )
+        self.gateway.calls.clear()
+
+        out, _ = self.run_command("--limit", "1", "-v", "2")
+
+        self.assertIn("checked 1", out)
+
+    @override_settings(PAYMENTS_ENABLED=False)
+    def test_payments_off_is_silent(self):
+        self.assertEqual(self.run_command(), ("", ""))
+        self.assertEqual(self.gateway.calls, [])
+
+    @override_settings(RAZORPAY_KEY_SECRET="")
+    def test_misconfigured_keys_fail_loudly(self):
+        with self.assertRaises(CommandError):
+            self.run_command()
 
 
 # ---------------------------------------------------------------------

@@ -853,6 +853,81 @@ def handle_webhook_event(payload: dict) -> None:
 
 
 # --------------------------------------------------
+# Reconciliation (manage.py reconcile_payments)
+# --------------------------------------------------
+
+# An unpaid CREATED order older than this is closed (FAILED). It can still
+# become PAID later if the customer pays it after all.
+ABANDON_AFTER = timedelta(hours=24)
+
+
+def reconcile_recent_orders(*, days: int = 7, limit: int = 200, dry_run: bool = False) -> dict:
+    """Re-check recent unfinished Razorpay orders. Idempotent.
+
+    * paid at Razorpay -> settled (CREATED or FAILED rows alike);
+    * unpaid and CREATED for over ABANDON_AFTER -> closed as FAILED;
+    * anything else is left alone.
+    Checks at most `limit` orders (newest first). Never raises for one
+    order; failures are counted in "errors".
+    """
+
+    counts = {"checked": 0, "settled": 0, "closed": 0, "pending": 0, "errors": 0}
+
+    if not getattr(settings, "PAYMENTS_ENABLED", True):
+        return counts
+
+    _credentials()  # misconfigured -> PaymentError for the caller
+
+    now = timezone.now()
+    rows = []
+
+    for model in (Payment, TopupPurchase):
+        rows.extend(
+            (model, order_id, status, created_at)
+            for order_id, status, created_at in model.objects.filter(
+                provider=PaymentProvider.RAZORPAY,
+                status__in=("CREATED", "FAILED"),
+                created_at__gte=now - timedelta(days=days),
+            )
+            .order_by("-created_at")
+            .values_list("provider_order_id", "status", "created_at")[:limit]
+        )
+
+    rows.sort(key=lambda row: row[3], reverse=True)
+
+    for model, order_id, status, created_at in rows[:limit]:
+        counts["checked"] += 1
+
+        try:
+            order, payments = _fetch_gateway(order_id)
+            state, captured = _gateway_state(order, payments)
+
+            if state == GATEWAY_PAID:
+                if not dry_run:
+                    settle_order(order, captured)
+                counts["settled"] += 1
+
+            elif state == GATEWAY_PENDING:
+                counts["pending"] += 1
+
+            elif status == "CREATED" and created_at < now - ABANDON_AFTER:
+                if not dry_run:
+                    model.objects.filter(provider_order_id=order_id, status="CREATED").update(
+                        status="FAILED", updated_at=timezone.now()
+                    )
+                    model.objects.filter(provider_order_id=order_id, last_failure_reason="").update(
+                        last_failure_reason="Closed unpaid after 24 hours."
+                    )
+                counts["closed"] += 1
+
+        except PaymentError as error:
+            counts["errors"] += 1
+            logger.warning("reconcile_payments: order %s not checked (%s)", order_id, error.code)
+
+    return counts
+
+
+# --------------------------------------------------
 # Billing history
 # --------------------------------------------------
 
