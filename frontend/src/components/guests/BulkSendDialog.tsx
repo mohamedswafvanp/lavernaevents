@@ -105,11 +105,6 @@ export default function BulkSendDialog({
                 Guests without an email address are skipped.
               </p>
             )}
-            {channel === "VOICE_CALL" && (
-              <p className="mt-2 text-xs text-slate-500">
-                Each call uses one voice call credit from your plan.
-              </p>
-            )}
           </div>
 
           <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-slate-200 p-3.5 text-sm text-slate-600 transition-colors hover:border-[var(--brand-pink)]/40">

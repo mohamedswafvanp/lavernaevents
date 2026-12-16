@@ -128,7 +128,7 @@ function ChannelStatusTag({ guest, channel }: { guest: Guest; channel: Notificat
  * Sending flow: the organizer first picks a channel at the top.
  *  - WhatsApp: every card has a one-click Send/Resend button (no
  *    confirmation) - WhatsApp opens with the invitation ready.
- *  - Email / SMS / Voice Call: cards get tick boxes; the organizer ticks
+ *  - Email / SMS: cards get tick boxes; the organizer ticks
  *    guests (or uses Select all / a whole category), then confirms once
  *    and the invitations go out in bulk with live progress.
  */
