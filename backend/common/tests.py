@@ -194,7 +194,6 @@ EXPECTED_PUBLIC_VIEWS = {
     "InvitationResponsePageView", "InvitationCalendarView", "InvitationSharePreviewView",
     "PublicReviewsView",
     "ScannedEventView", "GuestSelfieMatchView", "GuestMediaDownloadView",
-    "VoiceAnswerView", "PlivoCallStatusCallbackView",
 }
 
 def _iter_view_classes(patterns):

@@ -176,3 +176,83 @@ class Fast2SmsDltPayloadTests(SimpleTestCase):
         text = services._build_message_for_channel(invitation, services.NotificationLog.Channel.SMS)
 
         self.assertIn("https://lavernaevents.com/respond?t=Ab3-dE9_xK2m", text)
+
+@override_settings(FRONTEND_GUEST_RESPONSE_URL="https://lavernaevents.com/respond")
+class Fast2SmsSafetyTests(SimpleTestCase):
+    def _post(self, env=None, response=None, invitation=None, debug=False):
+        invitation = invitation or _invitation()
+        log = MagicMock()
+        full_env = {**{name: "" for name in OPTIONAL_ENV}, **BASE_ENV, **(env or {})}
+
+        with override_settings(DEBUG=debug), patch.dict(os.environ, full_env):
+            with patch("requests.post", return_value=response or _ok_response()) as post:
+                services._send_via_fast2sms(invitation, log, invitation.guest)
+
+        return post, log
+
+    def test_invitation_payload_has_no_flash_field(self):
+        post, _log = self._post()
+
+        self.assertNotIn("flash", post.call_args.kwargs["json"])
+
+    def test_free_text_route_is_ignored_in_production(self):
+        post, _log = self._post(env={"FAST2SMS_ROUTE": "q"}, debug=False)
+
+        payload = post.call_args.kwargs["json"]
+        self.assertEqual(payload["route"], "dlt")
+        self.assertEqual(payload["message"], "111111")
+
+    def test_free_text_route_works_only_with_debug_on(self):
+        post, _log = self._post(env={"FAST2SMS_ROUTE": "q"}, debug=True)
+
+        self.assertEqual(post.call_args.kwargs["json"]["route"], "q")
+
+    def test_blank_route_and_variables_fall_back_to_the_defaults(self):
+        post, _log = self._post(env={"FAST2SMS_ROUTE": "", "FAST2SMS_VARIABLES": ""})
+
+        payload = post.call_args.kwargs["json"]
+        self.assertEqual(payload["route"], "dlt")
+        self.assertEqual(payload["variables_values"].count("|"), 3)
+
+    def test_rejected_template_is_reported_and_logged_as_failed(self):
+        response = MagicMock(status_code=400)
+        response.json.return_value = {"return": False, "status_code": 424, "message": "Invalid Message ID"}
+
+        with self.assertRaises(services.NotificationError) as caught:
+            self._post(response=response)
+
+        self.assertEqual(caught.exception.code, "sms_send_failed")
+        self.assertIn("template", caught.exception.message)
+
+    def test_wallet_balance_error_is_named(self):
+        response = MagicMock(status_code=400)
+        response.json.return_value = {"return": False, "status_code": 416, "message": "Low balance"}
+
+        with self.assertRaises(services.NotificationError) as caught:
+            self._post(response=response)
+
+        self.assertIn("no balance", caught.exception.message)
+
+    def test_network_error_marks_the_log_failed(self):
+        invitation = _invitation()
+        log = MagicMock()
+
+        with patch.dict(os.environ, {**{n: "" for n in OPTIONAL_ENV}, **BASE_ENV}):
+            with patch("requests.post", side_effect=OSError("down")):
+                with self.assertRaises(services.NotificationError):
+                    services._send_via_fast2sms(invitation, log, invitation.guest)
+
+        self.assertEqual(log.status, services.NotificationLog.Status.FAILED)
+
+    def test_foreign_number_is_refused_before_any_request(self):
+        invitation = _invitation()
+        invitation.guest.mobile_number = "447911123456"
+        log = MagicMock()
+
+        with patch.dict(os.environ, {**{n: "" for n in OPTIONAL_ENV}, **BASE_ENV}):
+            with patch("requests.post") as post:
+                with self.assertRaises(services.NotificationError) as caught:
+                    services._send_via_fast2sms(invitation, log, invitation.guest)
+
+        post.assert_not_called()
+        self.assertEqual(caught.exception.code, "sms_international_unsupported")

@@ -22,12 +22,18 @@ BULK_V2_URL = "https://www.fast2sms.com/dev/bulkV2"
 TIMEOUT_SECONDS = 20
 
 
-def indian_national_number(mobile_number: str) -> str | None:
+def indian_national_number(mobile_number: str = "", *, digits: str | None = None) -> str | None:
     """The 10-digit national number Fast2SMS wants, or None when the number
-    is not an Indian mobile number (Fast2SMS only delivers inside India)."""
+    is not an Indian mobile number (Fast2SMS only delivers inside India).
+
+    Pass `digits` (with country code) when the caller already converted the
+    number its own way; otherwise `mobile_number` is read as typed input.
+    """
 
     country_code = default_country_code()
-    digits = normalize_phone_digits(mobile_number or "")
+
+    if digits is None:
+        digits = normalize_phone_digits(mobile_number or "")
 
     if digits.startswith(country_code) and len(digits) == len(country_code) + 10:
         return digits[len(country_code):]
