@@ -15,7 +15,7 @@ from pathlib import Path
 from decouple import Csv, config
 from django.core.exceptions import ImproperlyConfigured
 
-from config.startup_checks import check_production_env
+from config.startup_checks import check_payments_env, check_production_env
 
 # --------------------------------------------------
 # Base Directory
@@ -558,6 +558,14 @@ RAZORPAY_WEBHOOK_SECRET = config("RAZORPAY_WEBHOOK_SECRET", default="")
 # Online payments on/off. When on and DEBUG is False, startup needs the
 # three RAZORPAY_* variables (see config/startup_checks.py).
 PAYMENTS_ENABLED = config("PAYMENTS_ENABLED", default=True, cast=bool)
+
+check_payments_env(
+    debug=DEBUG,
+    enabled=PAYMENTS_ENABLED,
+    key_id=RAZORPAY_KEY_ID,
+    key_secret=RAZORPAY_KEY_SECRET,
+    webhook_secret=RAZORPAY_WEBHOOK_SECRET,
+)
 
 # Voice calls go through Plivo.
 PLIVO_AUTH_ID = config("PLIVO_AUTH_ID", default="")
