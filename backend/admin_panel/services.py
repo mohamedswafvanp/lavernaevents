@@ -171,7 +171,7 @@ def delete_user(actor, user: User) -> None:
             delete_files_on_commit(files)
     except ProtectedError:
         raise AdminError(
-            "This user has records that must be kept (for example payments). Suspend the account instead.",
+            "This user has payment or other records that must be kept. Suspend the account instead.",
             code="in_use",
         )
 
