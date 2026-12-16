@@ -216,7 +216,7 @@ class TopupCarryOverTests(SubscriptionTestBase):
 
         self.expired_gold(used=100, topup=20)
         Payment.objects.create(
-            user=self.user, plan=self.gold, stripe_checkout_session_id="PLAN_renew1",
+            user=self.user, plan=self.gold, provider_order_id="PLAN_renew1",
             amount=Decimal("999.00"), status=Payment.Status.CREATED,
         )
 

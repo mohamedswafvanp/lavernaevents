@@ -127,7 +127,7 @@ class CreateOrderTests(CashfreeTestBase):
             payload["order_meta"]["notify_url"], "https://api.example.com/api/payments/webhook/"
         )
 
-        payment = Payment.objects.get(stripe_checkout_session_id=data["order_id"])
+        payment = Payment.objects.get(provider_order_id=data["order_id"])
         self.assertEqual(payment.status, Payment.Status.CREATED)
         self.assertEqual(payment.amount, Decimal("999.00"))
 
@@ -205,7 +205,7 @@ class StatusTests(CashfreeTestBase):
         self.assertEqual(first.json()["data"]["order_id"], order_id)
         self.assertEqual(second.json()["data"]["status"], "PAID")
         activate.assert_called_once()
-        self.assertEqual(Payment.objects.get().stripe_payment_intent_id, "777")
+        self.assertEqual(Payment.objects.get().provider_payment_id, "777")
         # second poll must not ask Cashfree again
         self.assertEqual(len([c for c in calls if c[1] == f"/orders/{order_id}"]), 1)
 
@@ -320,7 +320,7 @@ class WebhookTests(CashfreeTestBase):
         activate.assert_called_once()
         payment = Payment.objects.get()
         self.assertEqual(payment.status, Payment.Status.PAID)
-        self.assertEqual(payment.stripe_payment_intent_id, "555")
+        self.assertEqual(payment.provider_payment_id, "555")
 
     def test_repeated_delivery_is_harmless(self):
         order_id = self.start_plan_payment()

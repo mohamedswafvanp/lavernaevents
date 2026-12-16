@@ -18,10 +18,9 @@ class PaymentSerializer(serializers.ModelSerializer):
         read_only=True,
     )
 
-    # Stored in the legacy column "stripe_checkout_session_id"; it now holds
-    # the Cashfree ORDER id.
+    # The payment gateway's order id.
     order_id = serializers.CharField(
-        source="stripe_checkout_session_id",
+        source="provider_order_id",
         read_only=True,
     )
 
@@ -68,7 +67,7 @@ class TopupPurchaseSerializer(serializers.ModelSerializer):
     )
 
     order_id = serializers.CharField(
-        source="stripe_checkout_session_id",
+        source="provider_order_id",
         read_only=True,
     )
 

@@ -15,7 +15,7 @@ Flow
    can race safely.
 
 Note on names: the database columns keep their old names
-(``stripe_checkout_session_id`` / ``stripe_payment_intent_id``) so no
+(``provider_order_id`` / ``provider_payment_id``) so no
 migration is needed. They now hold the Cashfree ORDER ID and the Cashfree
 PAYMENT ID. The API exposes the order id as ``order_id``.
 """
@@ -325,7 +325,7 @@ def create_checkout_session(user, plan_slug: str, return_url: str):
     payment = Payment.objects.create(
         user=user,
         plan=plan,
-        stripe_checkout_session_id=order_id,
+        provider_order_id=order_id,
         amount=plan.price,
         currency=CURRENCY,
         status=Payment.Status.CREATED,
@@ -342,7 +342,7 @@ def _settle_plan(payment: Payment, order: dict, order_status: str, cf_payment_id
         if not _amount_matches(order, payment.amount):
             logger.error(
                 "Cashfree amount mismatch for order %s: expected %s, got %s",
-                payment.stripe_checkout_session_id,
+                payment.provider_order_id,
                 payment.amount,
                 order.get("order_amount"),
             )
@@ -352,8 +352,8 @@ def _settle_plan(payment: Payment, order: dict, order_status: str, cf_payment_id
             )
 
         payment.status = Payment.Status.PAID
-        payment.stripe_payment_intent_id = cf_payment_id or payment.stripe_payment_intent_id
-        payment.save(update_fields=["status", "stripe_payment_intent_id", "updated_at"])
+        payment.provider_payment_id = cf_payment_id or payment.provider_payment_id
+        payment.save(update_fields=["status", "provider_payment_id", "updated_at"])
 
         activate_plan_for_user(payment.user, payment.plan)
 
@@ -372,7 +372,7 @@ def get_payment_status(order_id: str, user) -> Payment:
     """
 
     payment = Payment.objects.select_related("plan").filter(
-        stripe_checkout_session_id=order_id,
+        provider_order_id=order_id,
         user=user,
     ).first()
 
@@ -439,7 +439,7 @@ def create_topup_checkout_session(user, pack_id: int, return_url: str):
     purchase = TopupPurchase.objects.create(
         user=user,
         pack=pack,
-        stripe_checkout_session_id=order_id,
+        provider_order_id=order_id,
         amount=pack.price,
         status=TopupPurchase.Status.CREATED,
     )
@@ -457,7 +457,7 @@ def _settle_topup(
         if not _amount_matches(order, purchase.amount):
             logger.error(
                 "Cashfree amount mismatch for topup order %s: expected %s, got %s",
-                purchase.stripe_checkout_session_id,
+                purchase.provider_order_id,
                 purchase.amount,
                 order.get("order_amount"),
             )
@@ -467,8 +467,8 @@ def _settle_topup(
             )
 
         purchase.status = TopupPurchase.Status.PAID
-        purchase.stripe_payment_intent_id = cf_payment_id or purchase.stripe_payment_intent_id
-        purchase.save(update_fields=["status", "stripe_payment_intent_id", "updated_at"])
+        purchase.provider_payment_id = cf_payment_id or purchase.provider_payment_id
+        purchase.save(update_fields=["status", "provider_payment_id", "updated_at"])
 
         subscription = get_active_subscription(purchase.user)
         pack = purchase.pack
@@ -503,7 +503,7 @@ def get_topup_purchase_status(order_id: str, user) -> TopupPurchase:
     """The topup purchase for an order, scoped to the requesting user."""
 
     purchase = TopupPurchase.objects.select_related("pack").filter(
-        stripe_checkout_session_id=order_id,
+        provider_order_id=order_id,
         user=user,
     ).first()
 
@@ -526,8 +526,8 @@ def get_topup_purchase_status(order_id: str, user) -> TopupPurchase:
 
 def _record_exists(order_id: str) -> bool:
     return (
-        Payment.objects.filter(stripe_checkout_session_id=order_id).exists()
-        or TopupPurchase.objects.filter(stripe_checkout_session_id=order_id).exists()
+        Payment.objects.filter(provider_order_id=order_id).exists()
+        or TopupPurchase.objects.filter(provider_order_id=order_id).exists()
     )
 
 
@@ -545,7 +545,7 @@ def settle_order(order: dict, cf_payment_id: str = ""):
         payment = (
             Payment.objects.select_for_update(of=("self",))
             .select_related("plan", "user")
-            .filter(stripe_checkout_session_id=order_id)
+            .filter(provider_order_id=order_id)
             .first()
         )
 
@@ -555,7 +555,7 @@ def settle_order(order: dict, cf_payment_id: str = ""):
         purchase = (
             TopupPurchase.objects.select_for_update(of=("self",))
             .select_related("pack", "user")
-            .filter(stripe_checkout_session_id=order_id)
+            .filter(provider_order_id=order_id)
             .first()
         )
 
@@ -618,11 +618,11 @@ def _mark_abandoned(order_id: str) -> None:
     """
 
     Payment.objects.filter(
-        stripe_checkout_session_id=order_id, status=Payment.Status.CREATED
+        provider_order_id=order_id, status=Payment.Status.CREATED
     ).update(status=Payment.Status.FAILED, updated_at=timezone.now())
 
     TopupPurchase.objects.filter(
-        stripe_checkout_session_id=order_id, status=TopupPurchase.Status.CREATED
+        provider_order_id=order_id, status=TopupPurchase.Status.CREATED
     ).update(status=TopupPurchase.Status.FAILED, updated_at=timezone.now())
 
 
