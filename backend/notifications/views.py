@@ -419,7 +419,13 @@ class SendPendingWhatsAppReminderView(APIView):
         except (InvitationError, NotificationError) as error:
             # A reminder that can never be sent (guest already replied, event
             # closed) would otherwise sit in the list forever.
-            if error.code in ("guest_already_responded", "no_previous_invitation", "event_not_active"):
+            if error.code in (
+                "guest_already_responded",
+                "no_previous_invitation",
+                "event_not_active",
+                "event_date_passed",
+                "guest_opted_out",
+            ):
                 pending.delete()
 
             return _send_error_response(error)

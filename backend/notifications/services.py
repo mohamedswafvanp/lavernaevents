@@ -828,6 +828,45 @@ def _record_send(
     )
 
 
+def _check_event_and_guest(event, guest) -> None:
+    """Refusals that apply to every send, whatever the channel or template."""
+
+    if event.status in (event.Status.CANCELLED, event.Status.COMPLETED):
+        raise NotificationError(
+            f"This event is {event.get_status_display().lower()}, so invitations can't be sent. "
+            "Re-open the event first.",
+            code="event_not_active",
+        )
+
+    if event.event_date < timezone.localdate():
+        raise NotificationError(
+            "This event's date has passed, so invitations and reminders can't be sent.",
+            code="event_date_passed",
+        )
+
+    # The guest asked not to be contacted again (read fresh: they may have
+    # opted out after this guest row was loaded, e.g. during a bulk run).
+    if Guest.objects.filter(pk=guest.pk, contact_opt_out_at__isnull=False).exists():
+        raise NotificationError(GUEST_OPTED_OUT_MESSAGE, code="guest_opted_out")
+
+
+def _check_channel(guest, channel: str) -> None:
+    if channel == NotificationLog.Channel.VOICE_CALL:
+        raise voice_unavailable_error()
+
+    if channel not in CHANNEL_HANDLERS:
+        raise NotificationError(
+            "Channel must be one of: WHATSAPP, EMAIL, SMS.",
+            code="invalid_channel",
+        )
+
+    if channel == NotificationLog.Channel.EMAIL and not guest.email:
+        raise NotificationError(
+            "This guest has no email address on file.",
+            code="missing_email",
+        )
+
+
 def send_active_template_to_guest(
     event,
     guest,
@@ -850,23 +889,7 @@ def send_active_template_to_guest(
     voice_unavailable_error) and are refused before any quota is touched.
     """
 
-    if event.status in (event.Status.CANCELLED, event.Status.COMPLETED):
-        raise NotificationError(
-            f"This event is {event.get_status_display().lower()}, so invitations can't be sent. "
-            "Re-open the event first.",
-            code="event_not_active",
-        )
-
-    if event.event_date < timezone.localdate():
-        raise NotificationError(
-            "This event's date has passed, so invitations and reminders can't be sent.",
-            code="event_date_passed",
-        )
-
-    # The guest asked not to be contacted again (read fresh: they may have
-    # opted out after this guest row was loaded, e.g. during a bulk run).
-    if Guest.objects.filter(pk=guest.pk, contact_opt_out_at__isnull=False).exists():
-        raise NotificationError(GUEST_OPTED_OUT_MESSAGE, code="guest_opted_out")
+    _check_event_and_guest(event, guest)
 
     if channel == NotificationLog.Channel.VOICE_CALL:
         raise voice_unavailable_error()
@@ -874,32 +897,25 @@ def send_active_template_to_guest(
     active = ensure_sendable_active_template(event, organizer)
 
     channel = channel or active.template.channel
+    _check_channel(guest, channel)
 
-    if channel == NotificationLog.Channel.VOICE_CALL:
-        raise voice_unavailable_error()
+    return _locked_send(
+        event, guest, organizer, active.template, channel, is_reminder,
+        build_invitation=lambda: _get_or_create_invitation_for_active(active, guest),
+    )
 
-    if channel not in CHANNEL_HANDLERS:
-        raise NotificationError(
-            "Channel must be one of: WHATSAPP, EMAIL, SMS.",
-            code="invalid_channel",
-        )
 
-    if channel == NotificationLog.Channel.EMAIL and not guest.email:
-        raise NotificationError(
-            "This guest has no email address on file.",
-            code="missing_email",
-        )
-
+def _locked_send(event, guest, organizer, template, channel: str, is_reminder: bool, build_invitation) -> NotificationLog:
     # One send per guest + channel at a time (double-taps, two tabs, a
     # reminder run overlapping a manual send). See notifications/send_lock.py.
     with guest_channel_lock(guest.pk, channel, NotificationError):
         if recently_sent(guest.pk, channel):
             raise NotificationError(RECENTLY_SENT_MESSAGE, code="recently_sent")
 
-        return _reserve_and_send(event, guest, organizer, active, channel, is_reminder)
+        return _reserve_and_send(event, guest, organizer, template, channel, is_reminder, build_invitation)
 
 
-def _reserve_and_send(event, guest, organizer, active, channel: str, is_reminder: bool) -> NotificationLog:
+def _reserve_and_send(event, guest, organizer, template, channel: str, is_reminder: bool, build_invitation) -> NotificationLog:
     """Reserve quota, build the invitation, call the provider, record the
     outcome. Only called with the guest + channel send lock held."""
 
@@ -910,7 +926,7 @@ def _reserve_and_send(event, guest, organizer, active, channel: str, is_reminder
         raise InvitationError(error.message, code=error.code)
 
     try:
-        invitation = _get_or_create_invitation_for_active(active, guest)
+        invitation = build_invitation()
         message = _build_message_for_channel(invitation, channel, is_reminder)
         log = CHANNEL_HANDLERS[channel](invitation, message, organizer, is_reminder=is_reminder)
 
@@ -920,7 +936,7 @@ def _reserve_and_send(event, guest, organizer, active, channel: str, is_reminder
         release_send_quota(reservation)
 
         _record_send(
-            event, guest, organizer, active.template, channel,
+            event, guest, organizer, template, channel,
             succeeded=False, is_reminder=is_reminder, failure_reason=error.message,
         )
 
@@ -937,7 +953,7 @@ def _reserve_and_send(event, guest, organizer, active, channel: str, is_reminder
         raise
 
     _record_send(
-        event, guest, organizer, active.template, channel,
+        event, guest, organizer, template, channel,
         succeeded=True, is_reminder=is_reminder,
     )
 
@@ -1162,14 +1178,46 @@ def send_bulk_invitations(
 # Reminders
 # ---------------------------------------------------------------------
 
+def _invitation_already_sent_to(event, guest) -> Invitation | None:
+    """The Invitation this guest was last successfully sent (its text, card
+    and response token), or None.
+
+    Uses the template of the latest successful original send; when that
+    template is gone (SET_NULL), the guest's most recently updated
+    invitation for this event."""
+
+    original = (
+        InvitationSend.objects.filter(
+            event=event, guest=guest, status=InvitationSend.Status.SENT, is_reminder=False,
+        )
+        .order_by("-sent_at", "-created_at")
+        .first()
+    )
+
+    invitations = Invitation.objects.filter(event=event, guest=guest).select_related("template", "event", "guest")
+
+    if original is not None and original.template_id is not None:
+        found = invitations.filter(template_id=original.template_id).first()
+
+        if found is not None:
+            return found
+
+    return invitations.order_by("-updated_at").first()
+
+
 def send_reminder_to_guest(event, guest, organizer, channel: str | None = None) -> NotificationLog:
-    """Send a reminder using the organizer's active filled template.
+    """Send a reminder to a guest who has not answered yet.
 
     By default the reminder goes out over the SAME channel the guest's
     invitation last went out on (not necessarily the template's own
     channel any more, since the organizer picks the channel at send time).
-    The InvitationSend audit row (is_reminder=True) is written by
-    send_active_template_to_guest itself.
+
+    What is sent (audit F5): when the organizer's active template is for
+    THIS event, it is used as before (so a refilled template is picked up).
+    Otherwise - the organizer has moved on to another event - the guest's
+    existing invitation is sent again (same text, card and response link),
+    so reminders for earlier events keep working. The InvitationSend audit
+    row (is_reminder=True) is written by the send path itself.
     """
 
     if guest.response_status != guest.ResponseStatus.PENDING:
@@ -1187,12 +1235,31 @@ def send_reminder_to_guest(event, guest, organizer, channel: str | None = None) 
             code="no_previous_invitation",
         )
 
-    return send_active_template_to_guest(
-        event=event,
-        guest=guest,
-        organizer=organizer,
-        channel=channel,
-        is_reminder=True,
+    active = get_active_filled_template(organizer)
+
+    if active is not None and active.event_id == event.id:
+        return send_active_template_to_guest(
+            event=event,
+            guest=guest,
+            organizer=organizer,
+            channel=channel,
+            is_reminder=True,
+        )
+
+    _check_event_and_guest(event, guest)
+    _check_channel(guest, channel)
+
+    invitation = _invitation_already_sent_to(event, guest)
+
+    if invitation is None:
+        raise NotificationError(
+            "This guest hasn't been sent an invitation yet - send the invitation first.",
+            code="no_previous_invitation",
+        )
+
+    return _locked_send(
+        event, guest, organizer, invitation.template, channel, True,
+        build_invitation=lambda: invitation,
     )
 
 # ---------------------------------------------------------------------
