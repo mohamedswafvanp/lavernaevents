@@ -15,7 +15,12 @@ from pathlib import Path
 from decouple import Csv, config
 from django.core.exceptions import ImproperlyConfigured
 
-from config.startup_checks import check_payments_env, check_production_env
+from config.startup_checks import (
+    OTP_SMS_VARIABLES,
+    check_otp_sms_env,
+    check_payments_env,
+    check_production_env,
+)
 
 # --------------------------------------------------
 # Base Directory
@@ -407,6 +412,16 @@ check_production_env(
 # The "console" OTP mode prints codes into the server log: development only.
 # Fixed at import time (the test runner flips DEBUG off later).
 OTP_CONSOLE_ALLOWED = DEBUG
+
+# OTP SMS goes out only on Fast2SMS's DLT route. With DEBUG off and "sms" in
+# OTP_DELIVERY, startup needs FAST2SMS_API_KEY, FAST2SMS_SENDER_ID and
+# FAST2SMS_OTP_TEMPLATE_ID (see config/startup_checks.py). Values are read
+# again at send time; nothing here keeps them.
+check_otp_sms_env(
+    debug=DEBUG,
+    otp_delivery=config("OTP_DELIVERY", default="console"),
+    values={name: config(name, default="") for name in OTP_SMS_VARIABLES},
+)
 
 # --------------------------------------------------
 # Cache (rate-limit counters live here)

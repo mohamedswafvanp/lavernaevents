@@ -83,13 +83,10 @@ class Fast2SmsDltPayloadTests(SimpleTestCase):
     def _send(self, invitation=None, env=None, is_reminder=False):
         invitation = invitation or _invitation()
         log = MagicMock()
-        full_env = {**BASE_ENV, **(env or {})}
+        # Blank (never removed): a removed name would make decouple read .env.
+        full_env = {**{name: "" for name in OPTIONAL_ENV}, **BASE_ENV, **(env or {})}
 
         with patch.dict(os.environ, full_env):
-            for name in OPTIONAL_ENV:
-                if name not in (env or {}):
-                    os.environ.pop(name, None)
-
             with patch("requests.post", return_value=_ok_response()) as post:
                 services._send_via_fast2sms(invitation, log, invitation.guest, is_reminder=is_reminder)
 
