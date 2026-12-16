@@ -14,6 +14,7 @@ from guests.models import Guest
 from invitations.models import ActiveFilledTemplate, Invitation, InvitationSend
 from invitations.services import (
     InvitationError,
+    card_filename,
     format_event_time,
     generate_response_token,
     get_active_filled_template,
@@ -1011,7 +1012,7 @@ def _attach_invitation_image(invitation: Invitation, active: ActiveFilledTemplat
             invitation.image_file.delete(save=False)
 
         invitation.image_file.save(
-            f"invitation_{invitation.pk}.jpg",
+            card_filename(),
             image_content,
             save=True,
         )
