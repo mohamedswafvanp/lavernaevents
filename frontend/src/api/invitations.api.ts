@@ -8,8 +8,6 @@ import type {
   EventStandardDefaults,
   FillActiveTemplatePayload,
   Invitation,
-  InvitationPreviewRequest,
-  InvitationPreviewResult,
   InvitationReport,
   InvitationTemplate,
   InvitationTemplateList,
@@ -38,22 +36,10 @@ export async function getInvitationTemplateList(): Promise<InvitationTemplateLis
   };
 }
 
-export async function getInvitationTemplates(): Promise<InvitationTemplate[]> {
-  return (await getInvitationTemplateList()).templates;
-}
-
 /** Remove one of the organizer's own uploaded templates. */
 export async function deleteCustomTemplate(templateId: number): Promise<DeleteTemplateResult> {
   const { data } = await apiClient.delete<ApiResponse<DeleteTemplateResult>>(
     `/invitation-templates/${templateId}/`
-  );
-
-  return data.data;
-}
-
-export async function getMyCustomTemplates(): Promise<CustomTemplate[]> {
-  const { data } = await apiClient.get<ApiResponse<CustomTemplate[]>>(
-    "/invitation-templates/mine/"
   );
 
   return data.data;
@@ -82,18 +68,6 @@ export async function uploadCustomTemplate(
     "/invitation-templates/upload/",
     formData,
     { headers: { "Content-Type": "multipart/form-data" } }
-  );
-
-  return data.data;
-}
-
-export async function previewInvitation(
-  eventId: number,
-  payload: InvitationPreviewRequest
-): Promise<InvitationPreviewResult> {
-  const { data } = await apiClient.post<ApiResponse<InvitationPreviewResult>>(
-    `/events/${eventId}/invitations/preview/`,
-    payload
   );
 
   return data.data;

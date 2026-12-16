@@ -12,10 +12,8 @@ import {
   getEventStandardDefaults,
   getInvitationReport,
   getInvitationTemplateList,
-  getMyCustomTemplates,
   getPendingWhatsAppReminders,
   getReminderSchedules,
-  previewInvitation,
   resetReportAdjustments,
   saveReportAdjustments,
   uploadCustomTemplate,
@@ -24,7 +22,6 @@ import type {
   ActiveFilledTemplate,
   CustomTemplateUploadPayload,
   FillActiveTemplatePayload,
-  InvitationPreviewRequest,
   SaveReportAdjustmentsPayload,
 } from "@/types/invitation.types";
 import type { CreateReminderSchedulePayload } from "@/types/guest.types";
@@ -77,13 +74,6 @@ export function useDeleteCustomTemplateMutation() {
   });
 }
 
-export function useMyCustomTemplates() {
-  return useQuery({
-    queryKey: invitationKeys.myTemplates,
-    queryFn: getMyCustomTemplates,
-  });
-}
-
 export function useUploadCustomTemplateMutation() {
   const queryClient = useQueryClient();
 
@@ -101,12 +91,6 @@ export function useEventInvitations(eventId: number, page: number) {
     queryKey: invitationKeys.eventList(eventId, page),
     queryFn: () => getEventInvitations(eventId, page),
     placeholderData: keepPreviousData,
-  });
-}
-
-export function usePreviewInvitationMutation(eventId: number) {
-  return useMutation({
-    mutationFn: (payload: InvitationPreviewRequest) => previewInvitation(eventId, payload),
   });
 }
 

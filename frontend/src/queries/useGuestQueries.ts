@@ -5,7 +5,6 @@ import {
   createGuestCategory,
   deleteGuest,
   deleteGuestCategory,
-  getGuestById,
   getGuestCategories,
   getGuests,
   importGuestsCsv,
@@ -35,14 +34,6 @@ export function useGuests(eventId: number, params: GuestsQueryParams = {}) {
     queryKey: guestKeys.list(eventId, params),
     queryFn: () => getGuests(eventId, params),
     placeholderData: keepPreviousData,
-  });
-}
-
-export function useGuest(eventId: number, guestId: number | undefined) {
-  return useQuery({
-    queryKey: guestKeys.detail(eventId, guestId ?? 0),
-    queryFn: () => getGuestById(eventId, guestId as number),
-    enabled: !!guestId,
   });
 }
 
