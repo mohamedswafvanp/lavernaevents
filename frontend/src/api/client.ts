@@ -150,6 +150,17 @@ async function refreshSession(): Promise<RefreshResult> {
   return result;
 }
 
+/** A 401 whose token refresh could not be tried (network, 429, 5xx). */
+type UnconfirmedError = AxiosError & { sessionUnconfirmed?: boolean };
+
+/** True only when the server really said there is no session: a 401/403
+ * that was not caused by a failed refresh attempt. */
+export function isSessionGone(error: unknown): boolean {
+  const failure = error as UnconfirmedError | null;
+  const status = failure?.response?.status;
+  return (status === 401 || status === 403) && !failure?.sessionUnconfirmed;
+}
+
 let sessionExpiredHandler: (() => void) | null = null;
 
 export function setSessionExpiredHandler(handler: () => void) {
@@ -177,6 +188,8 @@ apiClient.interceptors.response.use(
 
       if (refreshed === "expired") {
         sessionExpiredHandler?.();
+      } else {
+        (error as UnconfirmedError).sessionUnconfirmed = true;
       }
     }
 
