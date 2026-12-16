@@ -33,6 +33,8 @@ Pushing `origin/backend-dev` triggers a Render deploy.
 | Database | Postgres | Supabase now, Hostinger VPS later. |
 | Frontend hosting | Cloudflare Pages | With the `/api` proxy function. |
 
+**Hosting is temporary.** Render, Supabase and Cloudflare Pages are test hosts only. After all 5 phases, everything moves to a Hostinger VPS (gunicorn + nginx + Postgres + Redis + Celery), with Cloudflare R2 for media storage and backups. So: no new Render-specific or Supabase-specific code or config; keep everything provider-neutral; storage code must work with any S3-compatible bucket (R2) and with local storage, through Django's storage API.
+
 ## 3. Safety rules (never break)
 
 - **Secrets:** never print, repeat, log or commit secrets. Show values as `***`. Keys live only in `backend/.env` (git-ignored), Render environment and Cloudflare Pages variables. If a key is needed, give the exact variable name and where to set it. Never put real keys in code, tests, docs or `.env.example`.
