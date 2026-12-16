@@ -628,13 +628,19 @@ def get_or_create_invitation(event, guest, template_id, organizer) -> Invitation
             code="template_missing_body",
         )
 
-    try:
-        check_template_limit(organizer, template)
+    # Lock the organizer so two requests cannot both pass the limit check
+    # before either adds to the library (audit L6), as the fill and upload
+    # paths already do.
+    with transaction.atomic():
+        get_user_model().objects.select_for_update().get(pk=organizer.pk)
 
-    except LimitExceededError as error:
-        raise InvitationError(error.message, code=error.code)
+        try:
+            check_template_limit(organizer, template)
 
-    add_template_to_library(organizer, template)
+        except LimitExceededError as error:
+            raise InvitationError(error.message, code=error.code)
+
+        add_template_to_library(organizer, template)
 
     existing = Invitation.objects.filter(guest=guest, template=template).first()
 
