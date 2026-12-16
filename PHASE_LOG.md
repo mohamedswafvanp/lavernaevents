@@ -50,7 +50,7 @@ Noticed during Phase 3, not fixed:
 - Reminder schedule endpoints and template upload/fill still have no API tests (W2 list); `EventInvitationListView` N+1 (F18), PDF Malayalam font (F19), F20/F21 untouched.
 
 ## Phase 4: Frontend, content and legal
-**Status:** 4A (backend) code complete on `phase-4-content-legal` (2026-12-17), branched from `phase-3-messaging` (stacked: Phases 1–3 merge/deploy first or together); 4B (frontend) and 4C (content/legal/SEO) not started. Not pushed, merged or deployed.
+**Status:** 4A (backend) code complete on `phase-4-content-legal` (2026-12-17), branched from `phase-3-messaging` (stacked: Phases 1–3 merge/deploy first or together); 4B (frontend) code complete (2026-12-17); 4C (content/legal/SEO) not started. Not pushed, merged or deployed.
 
 Decided 2026-12-17: voice top-ups blocked and voice rows hidden; face-data retention 90 days (`FACE_DATA_RETENTION_DAYS`); consent wording for the selfie page approved (after the in-memory fix below); "Courts at Kochi" stays, flagged for a lawyer; GST sentence kept only if nothing adds tax at checkout.
 
@@ -73,6 +73,22 @@ Notes:
 - After deploy: `python manage.py purge_face_data --dry-run`, then without `--dry-run`; Phase 5 schedules it (daily is enough).
 - Not handled: a voice top-up order opened before this deploy and paid afterwards is still credited (manual refund); no such orders are expected (test data only).
 - Not verified: the migration on Postgres; row locks (SQLite in tests); the memory-only handler under gunicorn (same Django code path, tested with the test client).
+
+Done (4B frontend):
+- Per-event invitation template on the Templates and Guests pages (event picker, `?event=`).
+- QR page without a QR plan offers only the off switch; face search shows the "closed" state.
+- Scan page: consent notice and checkbox, selfie re-encoded to JPEG (max 1600px, EXIF dropped), messages for 404/410/413/503 and closed search.
+- Logged-out hint only when the server says so; cleared end time is sent with a cover upload; 5000/1000 length caps with counters (server counts CRLF as one character).
+- Report, dashboard and usage refresh after sends and guest changes (`queries/invalidate.ts`).
+- Link tokens checked and encoded; failed downloads show the server message; load failures no longer look like empty/no access; dashboard lists upcoming events first; `VITE_DEFAULT_COUNTRY_CODE`.
+- Voice usage rows, limits and topup packs hidden; report and dashboard show a voice row only where old history exists.
+- Unused pages, hooks, API functions and image assets deleted.
+
+Checks after 4B: 576 backend tests OK, no migration drift; `tsc -b --noEmit` clean; lint 0 errors (2 warnings that were there before); `vite build` OK. There are no frontend tests, and the screens were not clicked through in a browser; selfie re-encoding is untested in real browsers.
+
+Env (frontend): `VITE_DEFAULT_COUNTRY_CODE` (optional, default 91; keep equal to `DEFAULT_COUNTRY_CODE`).
+
+Left over: the admin template form has no `channel` / `body_text` fields yet; voice wording remains on marketing/legal pages (4C) and admin screens.
 
 ## Phase 5: Production readiness (tests, workers, Redis, Sentry, backups, final audit, launch checklist)
 **Status:** not started
