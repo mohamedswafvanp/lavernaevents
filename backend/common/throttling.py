@@ -62,6 +62,9 @@ VIEW_RULES = {
     "SendBulkInvitationsView": (("send", "user"),),
     "SendReminderView": (("send", "user"),),
     "SendPendingWhatsAppReminderView": (("send", "user"),),
+    "RetryNotificationView": (("send", "user"),),
+    "ActiveFilledTemplatePreviewView": (("render", "user"),),
+    "InvitationReportPdfView": (("render", "user"),),
     # Payments: every call reaches Razorpay's API
     "CreateCheckoutSessionView": (("payment_create", "user"),),
     "CreateTopupCheckoutSessionView": (("payment_create", "user"),),

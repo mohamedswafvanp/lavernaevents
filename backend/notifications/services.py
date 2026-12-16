@@ -26,6 +26,7 @@ from memberships.services import release_send_quota, reserve_send_quota
 from memberships.utils import LimitExceededError
 
 from . import fast2sms
+from .send_lock import RECENTLY_SENT_MESSAGE, guest_channel_lock, recently_sent
 from .dlt import dlt_alphanumeric, join_variable_values
 from .models import NotificationLog
 
@@ -70,6 +71,15 @@ def voice_unavailable_error() -> "NotificationError":
     invitation. Plan/top-up voice quota data is kept as it is."""
 
     return NotificationError(VOICE_UNAVAILABLE_MESSAGE, code="voice_unavailable")
+
+
+# Per-guest errors a bulk run reports as "skipped" (nothing was attempted
+# for that guest), with the short reason shown in the results list.
+BULK_SKIP_MESSAGES = {
+    "missing_email": "No email address.",
+    "send_in_progress": "Already being sent by another send.",
+    "recently_sent": "Sent a moment ago.",
+}
 
 
 # ---------------------------------------------------------------------
@@ -865,6 +875,19 @@ def send_active_template_to_guest(
             code="missing_email",
         )
 
+    # One send per guest + channel at a time (double-taps, two tabs, a
+    # reminder run overlapping a manual send). See notifications/send_lock.py.
+    with guest_channel_lock(guest.pk, channel, NotificationError):
+        if recently_sent(guest.pk, channel):
+            raise NotificationError(RECENTLY_SENT_MESSAGE, code="recently_sent")
+
+        return _reserve_and_send(event, guest, organizer, active, channel, is_reminder)
+
+
+def _reserve_and_send(event, guest, organizer, active, channel: str, is_reminder: bool) -> NotificationLog:
+    """Reserve quota, build the invitation, call the provider, record the
+    outcome. Only called with the guest + channel send lock held."""
+
     try:
         reservation = reserve_send_quota(organizer, channel)
 
@@ -1076,10 +1099,15 @@ def send_bulk_invitations(
                 stopped_reason = error.message
                 break
 
-            if error.code == "missing_email":
+            if error.code in BULK_SKIP_MESSAGES:
                 skipped += 1
                 results.append(
-                    {"guest_id": guest.id, "guest_name": guest.name, "outcome": "skipped", "message": "No email address."}
+                    {
+                        "guest_id": guest.id,
+                        "guest_name": guest.name,
+                        "outcome": "skipped",
+                        "message": BULK_SKIP_MESSAGES[error.code],
+                    }
                 )
             else:
                 failed += 1

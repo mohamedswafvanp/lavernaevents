@@ -373,6 +373,8 @@ REST_FRAMEWORK = {
         # Signed-in organiser actions that cost money or CPU (per user).
         "upload": config("THROTTLE_UPLOAD", default="30/min"),
         "send": config("THROTTLE_SEND", default="30/min"),
+        # Card preview and report PDF: rendered synchronously (CPU).
+        "render": config("THROTTLE_RENDER", default="20/min"),
         # Payments (per user): each call reaches Razorpay's API.
         "payment_create": config("THROTTLE_PAYMENT_CREATE", default="10/min"),
         "payment_status": config("THROTTLE_PAYMENT_STATUS", default="60/min"),
