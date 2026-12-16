@@ -6,6 +6,7 @@ import {
   deselectActiveTemplate,
   fillActiveTemplate,
   getActiveFilledTemplate,
+  getActiveFilledTemplates,
   getActiveTemplatePreview,
   getEventInvitations,
   getEventStandardDefaults,
@@ -20,6 +21,7 @@ import {
   uploadCustomTemplate,
 } from "@/api/invitations.api";
 import type {
+  ActiveFilledTemplate,
   CustomTemplateUploadPayload,
   FillActiveTemplatePayload,
   InvitationPreviewRequest,
@@ -32,6 +34,9 @@ export const invitationKeys = {
   templateList: ["invitations", "templates", "list"] as const,
   myTemplates: ["invitations", "templates", "mine"] as const,
   activeTemplate: ["invitations", "templates", "active"] as const,
+  activeByEvent: (eventId: number) =>
+    ["invitations", "templates", "active", "event", eventId] as const,
+  activeList: ["invitations", "templates", "active", "list"] as const,
   activePreview: ["invitations", "templates", "active", "preview"] as const,
   standardDefaults: (eventId: number) => ["invitations", "standard-defaults", eventId] as const,
   eventList: (eventId: number, page: number) =>
@@ -118,12 +123,19 @@ export function useEventStandardDefaults(eventId: number | null) {
   });
 }
 
-// Read by the Templates page (so the selected/filled state survives a
-// reload) and by the Guests page (to gate sending on having a template).
-export function useActiveFilledTemplate() {
+// Each event has its own filled template. The Guests page reads one
+// event's (to gate sending); the Templates page reads them all.
+export function useActiveFilledTemplate(eventId: number) {
   return useQuery({
-    queryKey: invitationKeys.activeTemplate,
-    queryFn: getActiveFilledTemplate,
+    queryKey: invitationKeys.activeByEvent(eventId),
+    queryFn: () => getActiveFilledTemplate(eventId),
+  });
+}
+
+export function useActiveFilledTemplates() {
+  return useQuery({
+    queryKey: invitationKeys.activeList,
+    queryFn: getActiveFilledTemplates,
   });
 }
 
@@ -133,10 +145,10 @@ export function useActiveFilledTemplate() {
  * updated_at: it is part of the query key, so editing the filled details
  * fetches a fresh preview and an unchanged one is served from cache.
  */
-export function useActiveTemplatePreview(version: string | undefined) {
+export function useActiveTemplatePreview(eventId: number, version: string) {
   return useQuery({
-    queryKey: [...invitationKeys.activePreview, version ?? ""] as const,
-    queryFn: getActiveTemplatePreview,
+    queryKey: [...invitationKeys.activePreview, eventId, version] as const,
+    queryFn: () => getActiveTemplatePreview(eventId),
     enabled: !!version,
     staleTime: 5 * 60 * 1000,
   });
@@ -148,10 +160,21 @@ export function useFillActiveTemplateMutation() {
   return useMutation({
     mutationFn: (payload: FillActiveTemplatePayload) => fillActiveTemplate(payload),
     onSuccess: (active) => {
-      queryClient.setQueryData(invitationKeys.activeTemplate, active);
+      queryClient.setQueryData(invitationKeys.activeByEvent(active.event), active);
+
+      const list = queryClient.getQueryData<ActiveFilledTemplate[]>(invitationKeys.activeList);
+      if (list) {
+        queryClient.setQueryData(invitationKeys.activeList, [
+          active,
+          ...list.filter((row) => row.event !== active.event),
+        ]);
+      } else {
+        queryClient.invalidateQueries({ queryKey: invitationKeys.activeList });
+      }
+
       // Filling a never-before-used platform template consumes a slot,
       // so the gallery's in_library flags may have changed.
-      queryClient.invalidateQueries({ queryKey: invitationKeys.templates });
+      queryClient.invalidateQueries({ queryKey: invitationKeys.templateList });
     },
   });
 }
@@ -160,10 +183,13 @@ export function useDeselectActiveTemplateMutation() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: () => deselectActiveTemplate(),
-    onSuccess: () => {
-      queryClient.setQueryData(invitationKeys.activeTemplate, null);
-      queryClient.removeQueries({ queryKey: invitationKeys.activePreview });
+    mutationFn: (eventId: number) => deselectActiveTemplate(eventId),
+    onSuccess: (_result, eventId) => {
+      queryClient.setQueryData(invitationKeys.activeByEvent(eventId), null);
+      queryClient.setQueryData<ActiveFilledTemplate[]>(invitationKeys.activeList, (list) =>
+        list?.filter((row) => row.event !== eventId)
+      );
+      queryClient.removeQueries({ queryKey: [...invitationKeys.activePreview, eventId] });
     },
   });
 }
