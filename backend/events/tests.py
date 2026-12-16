@@ -34,3 +34,10 @@ class EventTextLengthTests(TestCase):
         self.assertFalse(serializer.is_valid())
         self.assertIn("description", serializer.errors)
         self.assertIn("address", serializer.errors)
+
+    def test_crlf_newlines_count_as_one_character(self):
+        text = ("a\r\n" * (MAX_ADDRESS_CHARS // 2))[: MAX_ADDRESS_CHARS // 2 * 3]
+        serializer = EventSerializer(data=self.data(address=text))
+
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        self.assertNotIn("\r", serializer.validated_data["address"])

@@ -60,6 +60,23 @@ class EventSerializer(serializers.ModelSerializer):
             "address": {"max_length": MAX_ADDRESS_CHARS},
         }
 
+    def to_internal_value(self, data):
+        # Browsers send newlines as CRLF in multipart saves (a cover upload);
+        # count and store them as single newlines so the length caps match
+        # what the form counted.
+        normalized = {
+            name: data[name].replace("\r\n", "\n")
+            for name in ("description", "address")
+            if isinstance(data.get(name), str)
+        }
+
+        if normalized:
+            data = data.copy()
+            for name, value in normalized.items():
+                data[name] = value
+
+        return super().to_internal_value(data)
+
     # ----- field level -------------------------------------------------
 
     def validate_name(self, value: str) -> str:
