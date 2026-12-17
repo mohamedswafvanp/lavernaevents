@@ -2,6 +2,7 @@
 // Target: error rate < 1 %, p95 < 1 s (page and answer).
 //
 // RSVP_PROFILE=spec  (default) about 490 guests in 8 minutes, peak 120/min.
+// RSVP_PROFILE=smoke 30 seconds (kit check only).
 // RSVP_PROFILE=venue 100 guests in 2 minutes, all from ONE IP (venue Wi-Fi);
 //                    run with LOADTEST_SINGLE_IP=1.
 import http from 'k6/http';
@@ -20,6 +21,7 @@ const STAGES = {
     { target: 20, duration: '2m' },
     { target: 20, duration: '1m' },
   ],
+  smoke: [{ target: 30, duration: '30s' }],
   venue: [
     { target: 50, duration: '1m' },
     { target: 50, duration: '1m' },

@@ -20,7 +20,7 @@ export const options = {
     organizers: {
       executor: 'ramping-vus',
       startVUs: 0,
-      stages: [{ target: VUS, duration: '30s' }, { target: VUS, duration: '3m' }],
+      stages: [{ target: VUS, duration: __ENV.LOGIN_RAMP || '30s' }, { target: VUS, duration: __ENV.LOGIN_STEADY || '3m' }],
       gracefulRampDown: '10s',
     },
   },

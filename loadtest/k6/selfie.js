@@ -7,7 +7,7 @@
 // "no_face_detected" (counted as expected here, and reported as such), but
 // face ENCODING and MATCHING are not exercised.
 //
-// SELFIE_PROFILE=spec (default) | ramp (1 -> 40 concurrent, +5 every 30 s,
+// SELFIE_PROFILE=spec (default) | smoke (20 s, kit check) | ramp (1 -> 40 concurrent, +5 every 30 s,
 // stops when p95 > 20 s or any 5xx: the selfie concurrency limit).
 // LOADTEST_SINGLE_IP=1 gives the venue Wi-Fi variant (selfie throttle per IP).
 import http from 'k6/http';
@@ -29,6 +29,11 @@ const SPEC = {
   probe: { executor: 'constant-arrival-rate', exec: 'probe', rate: 5, timeUnit: '1s', duration: '7m',
     preAllocatedVUs: 20, maxVUs: 100 },
 };
+const SMOKE = {
+  selfie10: { executor: 'constant-vus', exec: 'selfie', vus: 2, duration: '20s' },
+  probe: { executor: 'constant-arrival-rate', exec: 'probe', rate: 2, timeUnit: '1s', duration: '25s',
+    preAllocatedVUs: 5, maxVUs: 20 },
+};
 const RAMP = {
   selfieRamp: { executor: 'ramping-vus', exec: 'selfie', startVUs: 1, stages: [
     { target: 5, duration: '30s' }, { target: 10, duration: '30s' }, { target: 15, duration: '30s' },
@@ -40,15 +45,15 @@ const RAMP = {
 };
 
 export const options = {
-  scenarios: PROFILE === 'ramp' ? RAMP : SPEC,
+  scenarios: PROFILE === 'ramp' ? RAMP : PROFILE === 'smoke' ? SMOKE : SPEC,
   summaryTrendStats: SUMMARY_STATS,
   thresholds: {
     ...reportOnly(['scan_get', 'probe_health', 'probe_rsvp']),
     server_errors: PROFILE === 'ramp' ? [{ threshold: 'count<1', abortOnFail: true }] : ['count<1'],
     'http_req_duration{ep:selfie}': PROFILE === 'ramp'
       ? [{ threshold: 'p(95)<20000', abortOnFail: true, delayAbortEval: '20s' }] : ['p(95)<10000'],
-    'http_req_duration{ep:selfie,scenario:selfie10}': ['p(95)<10000'],
-    'http_req_duration{ep:selfie,scenario:selfie20}': ['p(95)<10000'],
+    ...(PROFILE !== 'ramp' ? { 'http_req_duration{ep:selfie,scenario:selfie10}': ['p(95)<10000'] } : {}),
+    ...(PROFILE === 'spec' ? { 'http_req_duration{ep:selfie,scenario:selfie20}': ['p(95)<10000'] } : {}),
     'http_req_duration{scenario:probe}': ['p(95)<1000'],
     'http_reqs{ep:selfie}': ['count>=0'],
   },

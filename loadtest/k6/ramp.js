@@ -11,7 +11,8 @@ import { BASE, SEED, authHeaders, headers, ipFor, login, summary, track, SUMMARY
 
 const MAX = Number(__ENV.RAMP_MAX || 300);
 const stages = [];
-for (let r = 20; r <= MAX; r += 10) stages.push({ target: r, duration: '30s' });
+const STEP = __ENV.RAMP_STEP || '30s';
+for (let r = 20; r <= MAX; r += 10) stages.push({ target: r, duration: STEP });
 const TOKENS = SEED.rsvp.tokens;
 const ORGS = SEED.organizers.slice(0, 20);
 
