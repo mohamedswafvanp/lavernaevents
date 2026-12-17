@@ -84,3 +84,38 @@ def sweep_orphan_files_report() -> dict:
     `manage.py sweep_orphan_files --apply` after reading the report."""
 
     return run_command_once("sweep_orphan_files")
+
+
+@shared_task(name="common.ping_heartbeat", time_limit=30)
+def ping_heartbeat() -> dict:
+    """Tell an external monitor that beat AND a worker are alive.
+
+    Beat enqueues this every 5 minutes and a worker runs it, so a silent
+    monitor means beat, the worker or Redis stopped. Does nothing while
+    HEARTBEAT_URL is empty. The URL identifies the monitor, so it is never
+    logged (not even inside an error message)."""
+
+    from django.conf import settings
+
+    url = (getattr(settings, "HEARTBEAT_URL", "") or "").strip()
+
+    if not url:
+        return {"sent": False, "reason": "off"}
+
+    if not url.startswith("https://"):
+        logger.error("HEARTBEAT_URL must be an https:// address; heartbeat not sent.")
+        return {"sent": False, "reason": "not_https"}
+
+    import requests
+
+    try:
+        response = requests.get(url, timeout=10, allow_redirects=False)
+    except requests.RequestException as error:
+        logger.warning("Heartbeat not delivered (%s).", type(error).__name__)
+        return {"sent": False, "reason": type(error).__name__}
+
+    if response.status_code >= 400:
+        logger.warning("Heartbeat answered HTTP %s.", response.status_code)
+        return {"sent": False, "reason": f"http_{response.status_code}"}
+
+    return {"sent": True, "reason": "ok"}

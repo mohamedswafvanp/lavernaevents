@@ -699,3 +699,30 @@ LOGGING = {
 #                     HEALTH_CHECK_STORAGE=True (it makes a call to the bucket).
 HEALTH_READY_CACHE_SECONDS = config("HEALTH_READY_CACHE_SECONDS", default=30, cast=int)
 HEALTH_CHECK_STORAGE = config("HEALTH_CHECK_STORAGE", default=False, cast=bool)
+
+# --------------------------------------------------
+# Error reporting (Sentry)
+# --------------------------------------------------
+# Off while SENTRY_DSN is empty. No personal data is sent (config/observability.py).
+SENTRY_DSN = config("SENTRY_DSN", default="")
+SENTRY_ENVIRONMENT = config("SENTRY_ENVIRONMENT", default="production")
+SENTRY_RELEASE = config("SENTRY_RELEASE", default="")
+SENTRY_TRACES_SAMPLE_RATE = config("SENTRY_TRACES_SAMPLE_RATE", default=0.0, cast=float)
+
+if SENTRY_DSN:
+    from config.observability import init_sentry
+
+    init_sentry(
+        dsn=SENTRY_DSN,
+        environment=SENTRY_ENVIRONMENT,
+        release=SENTRY_RELEASE,
+        traces_sample_rate=SENTRY_TRACES_SAMPLE_RATE,
+    )
+
+# --------------------------------------------------
+# Heartbeat (external "dead man's switch" monitor)
+# --------------------------------------------------
+# A beat job requests this URL every few minutes. If beat or the worker stops,
+# the monitor stops hearing from it and alerts. Off while empty. The URL is a
+# secret (it identifies the monitor): never logged.
+HEARTBEAT_URL = config("HEARTBEAT_URL", default="")

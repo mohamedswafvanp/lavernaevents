@@ -47,6 +47,11 @@ app.conf.beat_schedule = {
         "task": "users.flush_expired_tokens",
         "schedule": crontab(hour=3, minute=45),
     },
+    # External dead man's switch: a no-op while HEARTBEAT_URL is empty.
+    "heartbeat-every-5-minutes": {
+        "task": "common.ping_heartbeat",
+        "schedule": crontab(minute="*/5"),
+    },
     # Report only (dry run). Deleting is a manual `sweep_orphan_files --apply`.
     "orphan-files-report-weekly": {
         "task": "common.sweep_orphan_files_report",
