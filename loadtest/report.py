@@ -481,12 +481,16 @@ def build(run_dir: Path, notes: str | None) -> str:
     workers = max((int(float(r["gunicorn_workers"])) for r in all_res if r.get("gunicorn_workers")), default=0)
     c_mem = peak(all_res, "celery_cgroup_peak_mb") or peak(all_res, "celery_rss_mb")
     if g_rss and workers:
-        per_worker = g_rss / workers  # master included in the share: conservative
+        # Largest single worker when sampled (worst case: every worker has served a selfie),
+        # else the average share with the master included.
+        per_worker = peak(all_res, "gunicorn_worker_max_rss_mb") or g_rss / workers
         w("## 6. Memory budget from the measured peaks")
         w("")
-        w(f"Peak gunicorn RSS {g_rss:,.0f} MB for {workers} workers + master (about {per_worker:,.0f} MB per "
-          f"worker, master share included; the face library is loaded into every web worker that served a selfie); peak Celery worker {num(c_mem, ' MB')} (cap 2 GB). Budget assumed for Postgres "
-          "(shared_buffers + connections) 700 MB, Redis 100 MB, nginx + OS 600 MB, 15 % headroom.")
+        w(f"Peak gunicorn RSS {g_rss:,.0f} MB for {workers} workers + master; largest single worker "
+          f"{per_worker:,.0f} MB (the face library stays loaded in every web worker that served a selfie, so "
+          f"this is what each worker costs once selfies have run); peak Celery worker {num(c_mem, ' MB')} "
+          "(cap 2 GB). Budget assumed for Postgres (shared_buffers + connections) 700 MB, Redis 100 MB, "
+          "nginx + OS 600 MB, 15 % headroom.")
         w("")
         w("| VPS RAM | Left for gunicorn after worker cap 2 GB and the rest | Gunicorn workers that fit |")
         w("|---:|---:|---:|")
