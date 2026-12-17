@@ -1,6 +1,7 @@
 // Scenario e: LOGIN_VUS organizers (default 100) log in within 30 s and then
 // browse their dashboards for 3 minutes (think time 2-5 s between pages).
-// Target: p95 < 500 ms for every endpoint, login included.
+// Target: p95 < 500 ms for every dashboard endpoint; login p95 < 1.5 s
+// (PBKDF2 at Django's default is kept: about 0.4 s of CPU per login, report B7).
 import http from 'k6/http';
 import exec from 'k6/execution';
 import { check, sleep } from 'k6';
@@ -11,7 +12,7 @@ const EPS = ['login', 'me', 'overview', 'invitation_overview', 'event_dashboard'
 
 const thresholds = { http_req_failed: ['rate<0.01'], http_req_duration: ['p(95)<500'] };
 for (const ep of EPS) {
-  thresholds[`http_req_duration{ep:${ep}}`] = ['p(95)<500'];
+  thresholds[`http_req_duration{ep:${ep}}`] = [ep === 'login' ? 'p(95)<1500' : 'p(95)<500'];
   thresholds[`http_reqs{ep:${ep}}`] = ['count>=0'];
 }
 

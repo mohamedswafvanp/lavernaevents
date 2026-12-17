@@ -54,14 +54,17 @@ scenarios, checks the results in the database, deletes the tagged data, stops ev
 | `selfie_ramp` | 1 → 40 concurrent selfies | finds the concurrency limit |
 | `upload` | 5 organizers × 100 photos (~3 MB), 3 at a time, no retry; then wait for the face-scan queue | all succeed, queue drains, worker < 2 GB |
 | `bulk` | 500-guest SMS bulk send, and the same send started twice at once | no duplicates, quota = SMS sent |
-| `login` | 100 organizers log in and browse dashboards | p95 < 500 ms |
+| `login` | 100 organizers log in and browse dashboards | p95 < 500 ms (login itself < 1.5 s) |
 | `ramp` | mixed traffic +10 req/s every 30 s until 5 % errors or p95 > 2 s | finds the limit |
 | `file_cleanup` | every delete path, checks which leave stored files behind | correctness |
 
 Other files: `seed.py`, `cleanup.py` (dry run by default), `verify.py` (after-run database checks),
 `sampler.py` (CPU, RAM, swap, gunicorn workers/RSS/restarts, Celery RSS and cgroup memory, DB
 connections, queue length, photos waiting for a scan), `report.py` (writes the report; `--notes`
-adds the written analysis), `check_file_cleanup.py`, `test_guard.py`:
+adds the written parts: a notes file can hold `<!-- report:NAME -->` sections `preamble`, `memory`
+(replaces the automatic section 6), `analysis` (sections 7–8), `staging` (added to section 9) and
+`caveats`), `check_file_cleanup.py`, `test_guard.py`, `test_report.py` (notes sections; and, when the
+2026-12-17 run folders are present, that `docs/18` equals a fresh regeneration):
 
 ```bash
 backend/venv/bin/python -m unittest discover -s loadtest -p 'test_*.py'
