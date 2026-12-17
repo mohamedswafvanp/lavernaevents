@@ -16,6 +16,9 @@ const env = import.meta.env;
 
 export const siteConfig = {
   name: "LavernaEvents",
+  // Public address of the site, used for canonical links and share previews.
+  // Same variable the build uses for robots.txt and sitemap.xml.
+  origin: (clean(env.VITE_SITE_ORIGIN) ?? "https://lavernaevents.com").replace(/\/+$/, ""),
   tagline: "Celebrate. Connect. Cherish.",
   defaultTitle: "LavernaEvents - Digital invitations, RSVPs and event photo sharing",
   defaultDescription:

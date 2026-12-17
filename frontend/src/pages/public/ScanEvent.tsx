@@ -10,6 +10,7 @@ import { getGuestMediaDownloadHref } from "@/api/qrcode.api";
 import { resolveMediaUrl } from "@/lib/media";
 import { resizeImageForUpload } from "@/lib/resizeImage";
 import { TOKEN_SHAPE } from "@/lib/linkToken";
+import { useNoIndex } from "@/hooks/useNoIndex";
 import { getApiErrorMessage } from "@/lib/apiError";
 import { formatEventDate } from "@/lib/eventDisplay";
 import type { GuestMatchedMedia } from "@/types/qrcode.types";
@@ -148,6 +149,7 @@ function MatchingView({ reduce }: { reduce: boolean }) {
  * matching is quick on mobile data.
  */
 export default function ScanEvent() {
+  useNoIndex();
   const { token: linkToken } = useParams<{ token: string }>();
   const token = linkToken && TOKEN_SHAPE.test(linkToken) ? linkToken : undefined;
   const reduce = !!useReducedMotion();

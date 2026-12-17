@@ -33,6 +33,7 @@ import { getApiErrorMessage } from "@/lib/apiError";
 import { cn } from "@/lib/utils";
 import { MAX_DECLINE_REASON_LENGTH, type GuestResponseStatus } from "@/types/response.types";
 import { TOKEN_SHAPE } from "@/lib/linkToken";
+import { useNoIndex } from "@/hooks/useNoIndex";
 
 // ---------------------------------------------------------------------
 // Event-type themes - colours, heading font and background animation
@@ -479,6 +480,7 @@ function splitDate(dateStr: string) {
 
 export default function RespondToInvitation() {
   useInvitationFonts();
+  useNoIndex();
 
   const { token: pathToken } = useParams<{ token: string }>();
   const [searchParams] = useSearchParams();
