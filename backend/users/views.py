@@ -13,6 +13,7 @@ from rest_framework_simplejwt.settings import api_settings as jwt_settings
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from .anonymize import AnonymizeError, active_paid_subscription, anonymize_user
 from .models import User
 from .serializers import (
     ChangePasswordSerializer,
@@ -571,5 +572,58 @@ class ChangePasswordView(APIView):
             access=str(refresh.access_token),
             refresh=str(refresh),
         )
+
+        return response
+
+
+class DeleteAccountView(APIView):
+    """Self-service erasure of the logged-in account (see users/anonymize.py).
+
+    Needs the current password and `confirm: true`. If an active paid plan
+    exists the first call answers 409 with the plan details; the same call
+    with `acknowledge_paid_subscription: true` goes ahead. No refund is made.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        user = request.user
+        data = request.data
+
+        if user.role == User.Role.ADMIN:
+            return _error("Admin accounts cannot be erased here.", {"detail": ["Not allowed."]}, status.HTTP_403_FORBIDDEN)
+
+        if data.get("confirm") is not True:
+            return _error("Please confirm.", {"confirm": ["Confirmation is required."]}, status.HTTP_400_BAD_REQUEST)
+
+        if not user.check_password(str(data.get("password") or "")):
+            return _error("Wrong password.", {"password": ["The password is not correct."]}, status.HTTP_400_BAD_REQUEST)
+
+        acknowledged = data.get("acknowledge_paid_subscription") is True
+        paid = active_paid_subscription(user)
+
+        if paid is not None and not acknowledged:
+            return _error(
+                "You have an active paid plan.",
+                {
+                    "paid_subscription": [
+                        f"{paid.plan.name} is active until {paid.expires_at:%d %b %Y}. "
+                        "Deleting your account ends it and no refund is made."
+                    ],
+                },
+                status.HTTP_409_CONFLICT,
+            )
+
+        try:
+            anonymize_user(user, acknowledge_paid_subscription=acknowledged)
+        except AnonymizeError as exc:
+            code = status.HTTP_409_CONFLICT if exc.code == "paid_subscription_active" else status.HTTP_403_FORBIDDEN
+            return _error(exc.message, {exc.code: [exc.message]}, code)
+
+        response = Response(
+            {"success": True, "message": "Your account has been deleted.", "data": {}},
+            status=status.HTTP_200_OK,
+        )
+        _clear_auth_cookies(response)
 
         return response

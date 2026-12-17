@@ -47,6 +47,8 @@ VIEW_RULES = {
     "ForgotPasswordView": (("password_reset", "ip"), ("password_reset_ident", "ident")),
     "ResetPasswordView": (("password_reset", "ip"), ("password_reset_ident", "ident")),
     "UserTokenRefreshView": (("refresh", "ip"),),
+    # Checks the password, so it is limited like a login
+    "DeleteAccountView": (("login", "ip"),),
     # Public guest pages
     "InvitationResponsePageView": (("guest_public", "ip"),),
     "InvitationCalendarView": (("guest_public", "ip"),),
