@@ -42,17 +42,19 @@ def gpg_available():
     return shutil.which("gpg") is not None
 
 
-def new_keyring(email):
-    """A throwaway keyring with one key (public + private) and no passphrase."""
+def new_keyring(email, passphrase=None):
+    """A throwaway keyring with one key (public + private); no passphrase unless given."""
 
     home = tempfile.mkdtemp(prefix="gnupg-test-")
     os.chmod(home, 0o700)
+    protection = "%no-protection\n" if passphrase is None else ""
     spec = (
-        "%no-protection\nKey-Type: EDDSA\nKey-Curve: ed25519\nKey-Usage: sign\n"
+        protection + "Key-Type: EDDSA\nKey-Curve: ed25519\nKey-Usage: sign\n"
         "Subkey-Type: ECDH\nSubkey-Curve: cv25519\nSubkey-Usage: encrypt\n"
-        f"Name-Real: Test Backup\nName-Email: {email}\nExpire-Date: 0\n%commit\n"
+        + (f"Passphrase: {passphrase}\n" if passphrase is not None else "")
+        + f"Name-Real: Test Backup\nName-Email: {email}\nExpire-Date: 0\n%commit\n"
     )
-    subprocess.run(["gpg", "--homedir", home, "--batch", "--quiet", "--gen-key"], input=spec.encode(), check=True,
+    subprocess.run(["gpg", "--homedir", home, "--batch", "--quiet", "--pinentry-mode", "loopback", "--gen-key"], input=spec.encode(), check=True,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return home
 
@@ -348,6 +350,23 @@ class BackupRoundTripTests(SimpleTestCase):
 
         self.assertIn("gpg", str(ctx.exception))
         self.assertFalse(self.restored.exists() and self.restored.stat().st_size)
+
+    def test_a_passphrase_protected_private_key_restores_with_a_passphrase_file(self):
+        protected = new_keyring("backup@laverna.test", passphrase="correct horse battery")
+        public = export_public(protected, "backup@laverna.test")
+        self.addCleanup(lambda: [subprocess.run(["gpgconf", "--homedir", h, "--kill", "all"], capture_output=True) or shutil.rmtree(h, True) for h in (protected, public)])
+        result = backups.create_backup(make_cfg(local_dir=str(self.bucket), gnupg_home=public), now=at("2026-12-17 03:00"))
+        passfile = self.work / "pass.txt"
+        passfile.write_text("correct horse battery\n")
+
+        with mock.patch.object(backups, "_target_is_empty", return_value=True):
+            with self.assertRaises(BackupError):  # wrong or no passphrase: cannot decrypt in batch mode
+                backups.restore_backup(result["key"], target_db="r", cfg=make_cfg(local_dir=str(self.bucket), gnupg_home=protected))
+
+            backups.restore_backup(result["key"], target_db="r", cfg=make_cfg(
+                local_dir=str(self.bucket), gnupg_home=protected, passphrase_file=str(passfile)))
+
+        self.assertEqual(self.restored.read_bytes(), DUMP_BYTES)
 
     def test_a_different_private_key_cannot_decrypt(self):
         result = self.run_backup()

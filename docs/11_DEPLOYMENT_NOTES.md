@@ -52,7 +52,7 @@ available at build time too.
 this version is deployed**. A pre-deploy command is not relied on (whether it
 needs a paid plan is unverified).
 
-## 3. Hostinger VPS (outline; full guide in Phase 5)
+## 3. Hostinger VPS (outline; the full guide is docs/14_HOSTINGER_VPS_GUIDE.md, templates in deploy/)
 
 - Run gunicorn (same flags as above) as a systemd service.
 - nginx in front must set `X-Forwarded-For` (`$proxy_add_x_forwarded_for`),
