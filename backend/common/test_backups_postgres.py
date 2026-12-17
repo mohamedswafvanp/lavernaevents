@@ -6,7 +6,9 @@ skipped otherwise. The "bucket" is a temporary folder.
 """
 
 import os
+import re
 import shutil
+import subprocess
 import tempfile
 from pathlib import Path
 from unittest import mock
@@ -20,6 +22,34 @@ from common.test_backups import export_public, make_cfg, new_keyring
 from users.models import User
 
 
+def tool_major(tool: str) -> int:
+    """Major version of a PostgreSQL client tool, from `<tool> --version`."""
+
+    out = subprocess.run([tool, "--version"], capture_output=True, text=True, check=True).stdout
+    return parse_major(out)
+
+
+def parse_major(text: str) -> int:
+    match = re.search(r"\)\s+(\d+)", text)
+
+    if not match:
+        raise ValueError(f"cannot read a version from: {text!r}")
+
+    return int(match.group(1))
+
+
+class VersionParsingTests(TransactionTestCase):
+    """Run on every database: no tools or Postgres needed."""
+
+    def test_parse_major(self):
+        self.assertEqual(parse_major("pg_dump (PostgreSQL) 16.16 (Ubuntu 16.16-1)"), 16)
+        self.assertEqual(parse_major("pg_restore (PostgreSQL) 17.2"), 17)
+        self.assertEqual(parse_major("pg_dump (PostgreSQL) 18beta1"), 18)
+
+        with self.assertRaises(ValueError):
+            parse_major("nonsense")
+
+
 class RealBackupRestoreTests(TransactionTestCase):
     def setUp(self):
         if connection.vendor != "postgresql":
@@ -28,6 +58,22 @@ class RealBackupRestoreTests(TransactionTestCase):
         for tool in ("gpg", "pg_dump", "pg_restore"):
             if shutil.which(tool) is None:
                 self.skipTest(f"{tool} is not installed")
+
+        # A client newer than the server writes SQL the server rejects (for example
+        # `SET transaction_timeout`, PostgreSQL 17+), and pg_restore then fails with
+        # a cryptic message. Fail early and say what to do. (Fail, not skip: a skip
+        # would hide a mismatched CI or VPS setup.)
+        server_major = connection.pg_version // 10000
+
+        for tool in ("pg_dump", "pg_restore"):
+            client_major = tool_major(tool)
+
+            if client_major > server_major:
+                self.fail(
+                    f"{tool} is version {client_major} but the PostgreSQL server is {server_major}. "
+                    f"The client major version must match the server's, never newer: "
+                    f"install postgresql-client-{server_major} and put it first on PATH."
+                )
 
         self.private = new_keyring("backup@laverna.test")
         self.public = export_public(self.private, "backup@laverna.test")
