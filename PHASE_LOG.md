@@ -50,7 +50,7 @@ Noticed during Phase 3, not fixed:
 - Reminder schedule endpoints and template upload/fill still have no API tests (W2 list); `EventInvitationListView` N+1 (F18), PDF Malayalam font (F19), F20/F21 untouched.
 
 ## Phase 4: Frontend, content and legal
-**Status:** 4A (backend) code complete on `phase-4-content-legal` (2026-12-17), branched from `phase-3-messaging` (stacked: Phases 1–3 merge/deploy first or together); 4B (frontend) code complete (2026-12-17); 4C (content/legal/SEO) not started. Not pushed, merged or deployed.
+**Status:** 4A (backend) code complete on `phase-4-content-legal` (2026-12-17), branched from `phase-3-messaging` (stacked: Phases 1–3 merge/deploy first or together); 4B (frontend) and 4C (content/legal/SEO) code complete (2026-12-17). Not pushed, merged or deployed.
 
 Decided 2026-12-17: voice top-ups blocked and voice rows hidden; face-data retention 90 days (`FACE_DATA_RETENTION_DAYS`); consent wording for the selfie page approved (after the in-memory fix below); "Courts at Kochi" stays, flagged for a lawyer; GST sentence kept only if nothing adds tax at checkout.
 
@@ -89,6 +89,21 @@ Checks after 4B: 576 backend tests OK, no migration drift; `tsc -b --noEmit` cle
 Env (frontend): `VITE_DEFAULT_COUNTRY_CODE` (optional, default 91; keep equal to `DEFAULT_COUNTRY_CODE`).
 
 Left over: the admin template form has no `channel` / `body_text` fields yet; voice wording remains on marketing/legal pages (4C) and admin screens.
+
+Done (4C content, legal, SEO):
+- Marketing is truthful: "QR guest passes" and check-in claims became "Event QR code" wording; voice claims removed from Home, Features, FAQ, Pricing, Terms, Refunds and the admin screens (plan form, top-up packs, channel pools); the "Our team" section is hidden (empty list, no placeholder people); "secure event photo storage" replaced by "each plan lists its photo storage".
+- Privacy now states: face data is deleted 90 days after the event (`VITE_FACE_DATA_RETENTION_DAYS`) and this applies to face data only, photos and videos stay until the organizer deletes them; the selfie is processed in memory and not stored; guest opt-out button; children's photos; processors for the target stack (Razorpay, Fast2SMS, Brevo, Cloudflare R2/CDN, Hostinger) with Supabase, Render and Cloudflare Pages in one `TEMPORARY_HOSTS` list in `Privacy.tsx` (delete it at launch).
+- "Who we are" (Terms, Privacy, Contact, Footer) and the Grievance Officer section stay hidden until `VITE_LEGAL_NAME`/`VITE_LEGAL_ADDRESS` and `VITE_GRIEVANCE_NAME`/`VITE_GRIEVANCE_EMAIL` are set. "Last updated" is `siteConfig.legal.updated` (17 December 2026), one place for all three pages.
+- Invitation fonts are self-hosted from `frontend/public/fonts` (the same TTFs the server uses; variable fonts cover all weights used) with the OFL licence files; no request to Google Fonts remains.
+- SEO: `VITE_SITE_ORIGIN` (default `https://lavernaevents.com`) drives canonical, og:url, og:image, robots.txt and sitemap.xml (generated at build by a Vite plugin in `vite.config.ts`; the hand-written files were removed); `/respond` and `/scan` get noindex (meta + `X-Robots-Tag`); JSON-LD kept.
+- Security headers: `frontend/public/_headers` and an nginx snippet in `docs/11_DEPLOYMENT_NOTES.md` section 5 (CSP Report-Only, `X-Frame-Options: DENY` enforced, HSTS, Referrer-Policy, Permissions-Policy `camera=(self)`).
+
+FLAGGED FOR THE LAWYER (marked `LAWYER:` in the code): the face-data clauses and consent wording; the children's photos clause (DPDP Act s.9); the 30-day grievance response in `Privacy.tsx`; "Courts at Kochi, Kerala" in `Terms.tsx`; the whole Privacy page.
+FLAGGED FOR THE CA (marked `CA:` in `Terms.tsx`): "The amount shown at checkout is the full amount you pay." Kept because the backend adds no tax on top of the plan price at checkout (searched `payments/`: no tax or GST code); confirm GST treatment and whether the invoice/receipt needs it.
+
+Values to supply (names only, frontend): `VITE_LEGAL_NAME`, `VITE_LEGAL_ADDRESS`, `VITE_GRIEVANCE_NAME`, `VITE_GRIEVANCE_EMAIL`, `VITE_SITE_ORIGIN`, `VITE_FACE_DATA_RETENTION_DAYS` (only if the backend value is not 90), `VITE_CONTACT_*`, `VITE_SOCIAL_*`; plus real team members in `teamData.ts` if you want that section.
+
+Not done / not verified: lazy-loading recharts and WebP logos (optional, skipped); the CSP has not been checked in a browser against a real payment (Report-Only); the Privacy list of processors describes the target stack, so it is ahead of today's test hosting until launch; font files are plain TTF (large; WOFF2 conversion needs a tool not installed here); voice wording is still in the organizer send screens (disabled option with a message, by the Phase 3 decision), the template upload dialog and `lib/channels.ts`.
 
 ## Phase 5: Production readiness (tests, workers, Redis, Sentry, backups, final audit, launch checklist)
 **Status:** not started
