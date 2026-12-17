@@ -80,6 +80,30 @@ fi
 "$PY" "$LT/guard.py" target "$TARGET" || { echo "refused by guard: nothing was started" >&2; exit 2; }
 ((SELFIE_POOL)) && ((REMOTE)) && { echo "LOADTEST_SELFIE_POOL is local only" >&2; exit 2; }
 ((SELFIE_POOL)) && { "$PY" "$LT/guard.py" target "http://127.0.0.1:$NGINX_PORT" || exit 2; }
+# Free disk space: results, uploaded media and the Docker data (Postgres, Redis)
+# all grow during a run; a full disk makes uploads fail with "No space left on
+# device" and invalidates the run (run 20261217-232055). Refuse below the minimum.
+MIN_FREE_GB="${LOADTEST_MIN_FREE_GB:-5}"
+DOCKER_ROOT="$(docker info -f '{{.DockerRootDir}}' 2>/dev/null || true)"
+free_space() {  # "<path>: <free> GB free" for the results folder and Docker's data folder
+  local path
+  for path in "$LT" ${DOCKER_ROOT:+"$DOCKER_ROOT"}; do
+    df -Pk "$path" 2>/dev/null | awk -v p="$path" 'NR == 2 {printf "%s (%s): %.1f GB free\n", p, $6, $4 / 1048576}'
+  done
+}
+min_free_kb() {
+  local path min="" kb
+  for path in "$LT" ${DOCKER_ROOT:+"$DOCKER_ROOT"}; do
+    kb="$(df -Pk "$path" 2>/dev/null | awk 'NR == 2 {print $4}')"
+    [[ -n "$kb" ]] && { [[ -z "$min" ]] || ((kb < min)); } && min="$kb"
+  done
+  echo "${min:-0}"
+}
+if (( $(min_free_kb) < MIN_FREE_GB * 1048576 )); then
+  echo "refused: less than $MIN_FREE_GB GB free (LOADTEST_MIN_FREE_GB); nothing was started:" >&2
+  free_space >&2
+  exit 2
+fi
 mkdir -p "$RUN_DIR"
 
 machine_load() {  # snapshot of what else the machine is doing (report: machine load)
@@ -87,6 +111,7 @@ machine_load() {  # snapshot of what else the machine is doing (report: machine 
     echo "# top CPU processes"; ps -eo pid,pcpu,pmem,rss,comm --sort=-pcpu | head -n 16; } >"$RUN_DIR/machine_load_$1.txt" 2>&1
 }
 machine_load start
+while read -r line; do log "disk at start: $line"; done < <(free_space)
 
 PIDS=()
 cleanup() {
@@ -98,12 +123,14 @@ cleanup() {
   if ((SELFIE_POOL)); then docker logs "$NGINX_NAME" >"$RUN_DIR/nginx.log" 2>&1 || true; fi
   sleep 3
   machine_load end
+  while read -r line; do log "disk at end: $line"; done < <(free_space)
   if ((!REMOTE)); then
     if ((KEEP)); then
       log "--keep: containers $PG_NAME and $REDIS_NAME left running"
-      ((SELFIE_POOL)) && docker rm -f "$NGINX_NAME" >/dev/null 2>&1 || true
+      ((SELFIE_POOL)) && docker rm -f -v "$NGINX_NAME" >/dev/null 2>&1 || true
     else
-      docker rm -f "$PG_NAME" "$REDIS_NAME" "$NGINX_NAME" >/dev/null 2>&1 || true
+      # -v: also the containers' anonymous data volumes (postgres:16 and redis declare one).
+      docker rm -f -v "$PG_NAME" "$REDIS_NAME" "$NGINX_NAME" >/dev/null 2>&1 || true
       log "containers removed"
     fi
   fi
@@ -126,7 +153,7 @@ else
   ((SELFIE_POOL)) && PORTS+=("$SELFIE_PORT" "$NGINX_PORT")
   for port in "${PORTS[@]}"; do
     if grep -qE "[:.]$port\$" <<<"$(ss -ltn | awk '{print $4}')"; then
-      echo "port $port is already in use (leftover run? docker rm -f $PG_NAME $REDIS_NAME)" >&2; exit 2
+      echo "port $port is already in use (leftover run? docker rm -f -v $PG_NAME $REDIS_NAME $NGINX_NAME)" >&2; exit 2
     fi
   done
   if grep -qE "^($PG_NAME|$REDIS_NAME|$NGINX_NAME)\$" <<<"$(docker ps -a --format '{{.Names}}')"; then

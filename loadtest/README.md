@@ -43,7 +43,9 @@ unit's flags (`--workers 3 --threads 2 --timeout 90 --max-requests 2000`, overri
 `LOADTEST_WORKERS`/`LOADTEST_THREADS`) and a Celery worker (`--concurrency 2`, under a 2 GB
 `systemd-run --user --scope` like `MemoryMax=2G` when available), samples resources, runs the
 scenarios, checks the results in the database, deletes the tagged data, stops everything and
-**removes the containers** (`--keep` leaves them). Results: `loadtest/results/<run>/` (git-ignored).
+**removes the containers** with their anonymous data volumes (`docker rm -f -v`; `--keep` leaves them).
+It refuses to start with less than 5 GB free on the results folder or Docker's data folder
+(`LOADTEST_MIN_FREE_GB`), and logs the free space at the start and the end of `run.log`. Results: `loadtest/results/<run>/` (git-ignored).
 
 | Scenario | What | Targets |
 |---|---|---|
