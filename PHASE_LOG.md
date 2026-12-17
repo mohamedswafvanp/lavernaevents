@@ -166,6 +166,27 @@ Not verified / not done:
 - Reviews carry only a display name and are not linked to an account, so account deletion cannot remove them (the Privacy page says to email us).
 - Selfie search stays synchronous: watch its latency under load (launch checklist).
 
+## Delete file cleanup (branch `fix/delete-file-cleanup`, from `phase-5-production`)
+**Status:** complete (2026-12-17); not pushed. Fixes load-test finding B6 (docs/18, on branch `chore/load-test`, not merged here). Independent of `fix/selfie-hardening`.
+
+Done:
+- **Guest delete** (`guests.services.delete_guest`): the guest's invitation card images and PDFs are removed after the commit (`common/file_cleanup.py`).
+- **Admin-panel template delete**: preview and background images are removed after the commit. A template that is in use is still refused with 409 and keeps its files.
+- **Admin-panel user delete**: the user's events go first, through `events.services.delete_event`, then the user, so their own template on their own invitations no longer blocks the delete. It is refused **before anything is deleted**, with a correct message, when the user has:
+  - a `Payment`, a `TopupPurchase` or a subscription on a paid plan: "payment records…", 409 `in_use`;
+  - an own template used on another organizer's invitation: 409 `template_in_use` (new code).
+  
+  Free-plan subscriptions still cascade. Any other PROTECT names the records in the message.
+- **Django `/admin/`**: delete is off (no delete button or page, no bulk "delete selected") for Event, User, Guest, GalleryMedia and InvitationTemplate, through `common/admin_mixins.NoDeleteAdminMixin`. The list page shows a note pointing to the admin panel. Editing, inlines and the other actions are unchanged.
+
+Checks: backend 949 OK on SQLite (7 skipped) and 949 OK on Postgres 16 (throwaway container on 55432, removed; 0 skipped). Before: 930; +19 in `common/test_delete_paths.py`, which uses real files in a temporary local `MEDIA_ROOT`. With the fixes stashed, 23 of those tests fail and 1 errors. No migrations, no new dependencies, frontend untouched.
+
+Not verified:
+- On an S3/R2 bucket (the storage API calls are the same ones used by event delete).
+- In a browser: the admin panel's new 409 messages and the Django admin note.
+- Deleting an `Invitation` row in Django `/admin/` still leaves its card files (not in B6's list, so left as is).
+- Guests have no admin-panel delete, so staff can now only delete a guest from the organizer's page.
+
 ## Decisions and notes
 
 Decided 2026-12-16:
@@ -178,8 +199,8 @@ Decided 2026-12-16:
 Noticed during Phase 1, not fixed:
 - Videos keep their location metadata (needs ffmpeg `-map_metadata -1 -c copy` in a worker; Phase 5).
 - Event covers, profile images and template images keep their EXIF.
-- Deleting a single guest, or deleting through Django's `/admin/`, leaves files in storage.
-- From reading the code (not tested): an organizer whose custom template was used in an invitation cannot be deleted (`Invitation.template` is PROTECT).
+- ~~Deleting a single guest, or deleting through Django's `/admin/`, leaves files in storage.~~ Fixed on `fix/delete-file-cleanup` (B6).
+- ~~From reading the code (not tested): an organizer whose custom template was used in an invitation cannot be deleted (`Invitation.template` is PROTECT).~~ Confirmed by the load test, fixed on `fix/delete-file-cleanup` (B6).
 - `build_invitation_image_link` docstring says email does not use it, but the email HTML does.
 - The old local DB password is still in git history: rotate it.
 
