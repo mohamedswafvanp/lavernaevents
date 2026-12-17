@@ -105,6 +105,9 @@ const SECTIONS: LegalSection[] = [
       // (what is erased, what is kept, no refund on deletion, retention period).
       "You can delete your account yourself, at any time, in Account settings. This erases your name, email, mobile number and profile photo, and everything you created: events, guest lists, invitations, photos and videos, templates and notifications. It cannot be undone. If you have a paid plan, it ends when the account is deleted and we do not refund it; the screen tells you this before you confirm.",
       "Payment and invoice records (the amount, date, plan and order reference) are kept for as long as the law and our accounting require. After you delete your account they are no longer linked to your name or contact details.",
+      // LAWYER: confirm that keeping reviews after account deletion is acceptable
+      // (they are not linked to an account) and that the wording is right.
+      "A review you wrote on our website is kept even after you delete your account, because it is not linked to your account, only to the display name you typed. If you want a review removed, email us and we will remove it.",
     ],
   },
   {
