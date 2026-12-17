@@ -20,7 +20,7 @@ docs/13 (jobs), docs/11 (headers, deployment notes).
 
 ## B. Decisions and tests only you can do
 
-- [ ] **Pillow 13.0.0 local test (you):** upload a JPEG, PNG and HEIC photo, run a face scan,
+- [ ] **Pillow 13.0.0 local test (you):** upload JPEG and PNG photos (and a video if you sell it), run a face scan,
       do a selfie search, check thumbnails. Result: ______ (date ____). If anything fails: revert
       commit `2d4f6a6` alone and pin the latest 12.x patch in `requirements.txt`.
 - [ ] Project venv refreshed: `pip install -r backend/requirements.txt` (adds `sentry-sdk`).
