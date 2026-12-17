@@ -54,8 +54,7 @@ smoke_test() {
   fi
   local host="${LAVERNA_HOST:-}"
   [ -n "$host" ] || die "LAVERNA_HOST is not set in the env file"
-  local i
-  for i in $(seq 1 30); do
+  for _ in $(seq 1 30); do
     if curl -fsS --max-time 5 --unix-socket /run/laverna/gunicorn.sock \
         -H "Host: $host" -H "X-Forwarded-Proto: https" \
         "http://localhost/api/health/ready/" >/dev/null 2>&1; then
