@@ -311,7 +311,7 @@ done
 
 # Gunicorn worker timeouts / restarts for the report.
 if ((!REMOTE)); then
-  grep -cE "WORKER TIMEOUT|Worker \(pid:[0-9]+\) was sent SIGKILL" "$RUN_DIR/gunicorn-error.log" >"$RUN_DIR/gunicorn-timeouts.txt" || true
+  grep -cE "WORKER TIMEOUT|Worker \(pid:[0-9]+\) was sent SIG" "$RUN_DIR/gunicorn-error.log" >"$RUN_DIR/gunicorn-timeouts.txt" || true
   (cd "$BACKEND" && "$PY" "$LT/cleanup.py" --apply 2>&1 | grep cleanup: | tee -a "$RUN_DIR/run.log") || true
 fi
 "$PY" "$LT/report.py" --run-dir "$RUN_DIR" ${LOADTEST_REPORT_OUT:+--out "$LOADTEST_REPORT_OUT"} 2>&1 | tee -a "$RUN_DIR/run.log" || true

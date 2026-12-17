@@ -171,7 +171,7 @@ def targets_for(name, samples, run, sc_dir):
             rows.append((f"`{ep}` p95 < 1 s", ms(v), v is not None and v < 1000))
     elif name == "selfie":
         five = sum(1 for s in samples if s["status"].startswith("5") or s["status"] == "0")
-        rows.append(("no 5xx", str(five), five == 0))
+        rows.append(("no 5xx", f"{five} (5xx or dropped connections)", five == 0))
         for sc in ("selfie10", "selfie20"):
             v = p95(by(samples, ep="selfie", scenario=sc))
             if v is not None:
@@ -246,7 +246,26 @@ def selfie_steps(samples, res_rows):
 
 
 # ------------------------------------------------------------------ report
-def build(run_dir: Path, notes: str | None) -> str:
+def worker_crashes(run: Path) -> Counter:
+    """Worker deaths and timeouts in a run's gunicorn log."""
+
+    found = Counter()
+    log = run / "gunicorn-error.log"
+    if log.exists():
+        for line in log.read_text(errors="ignore").splitlines():
+            for key in ("SIGSEGV", "SIGABRT", "SIGKILL", "WORKER TIMEOUT"):
+                if key in line:
+                    found[key] += 1
+    return found
+
+
+def build(run_dir: Path, notes: str | None, replace=None, extras=None) -> str:
+    replace = replace or {}
+    extras = extras or []
+
+    def scdir(name):
+        return (replace[name] / name) if name in replace else run_dir / name
+
     env = load_json(run_dir / "environment.json", {})
     seed = load_json(run_dir / "seed.json", {})
     selfie_seed = seed.get("selfie", {})
@@ -306,7 +325,7 @@ def build(run_dir: Path, notes: str | None) -> str:
     # 2. Summary
     summary_rows, scen_data = [], {}
     for name in ORDER:
-        sc_dir = run_dir / name
+        sc_dir = scdir(name)
         if not sc_dir.is_dir():
             continue
         samples, errors = read_raw(sc_dir / "raw.csv.gz")
@@ -336,10 +355,14 @@ def build(run_dir: Path, notes: str | None) -> str:
         if name not in scen_data:
             continue
         samples, errors = scen_data[name]
-        sc_dir = run_dir / name
+        sc_dir = scdir(name)
         w("")
         w(f"### {TITLES[name]}")
         w("")
+        if name in replace:
+            w(f"> Measured in a separate run `{replace[name].name}` on the same machine with the same settings, "
+              "after a kit fix (in the baseline run this step failed inside k6 before sending any request).")
+            w("")
         if name.startswith("selfie"):
             if selfie_no_lib:
                 w("> **The face library did not load: selfie search was NOT exercised; no PASS is reported.**")
@@ -419,6 +442,31 @@ def build(run_dir: Path, notes: str | None) -> str:
                     w(f"| {s['vus']} | {s['n']} | {ms(s['p95'])} | {ms(s['probe_p95'])} | {s['five']} |")
     w("")
 
+    for title, ex_dir in extras:
+        samples, errors = read_raw(ex_dir / "raw.csv.gz")
+        env_x = load_json(ex_dir.parent / "environment.json", {})
+        w("")
+        w(f"### {title}")
+        w("")
+        crashes = worker_crashes(ex_dir.parent)
+        w(f"Run `{ex_dir.parent.name}`, gunicorn `{env_x.get('gunicorn_flags', '?')}`; worker crashes in that run: "
+          + (", ".join(f"{k} × {v}" for k, v in crashes.items()) or "none") + f". {len(samples):,} HTTP requests.")
+        w("")
+        if samples:
+            L.extend(endpoint_table(samples))
+            w("")
+        L.extend(resources_line(read_resources(ex_dir / "resources.csv")))
+        L.extend(errors_block(errors))
+        if "ramp" in ex_dir.name:
+            steps = selfie_steps(samples, None)
+            if steps:
+                w("")
+                w("| Concurrent selfies | Requests | Selfie p95 | Probe p95 | 5xx |")
+                w("|---:|---:|---:|---:|---:|")
+                for st in steps:
+                    w(f"| {st['vus']} | {st['n']} | {ms(st['p95'])} | {ms(st['probe_p95'])} | {st['five']} |")
+    w("")
+
     # 4. File cleanup
     fc = load_json(run_dir / "file_cleanup.json")
     if fc:
@@ -465,10 +513,13 @@ def build(run_dir: Path, notes: str | None) -> str:
         bad = [r["case"] for r in fc if not r["ok"]]
         w(f"- **Delete paths:** {len(bad)} of {len(fc)} paths leave files on disk or fail: "
           + ", ".join(f"`{b}`" for b in bad) + " (section 4).")
-    timeouts = (run_dir / "gunicorn-timeouts.txt")
-    if timeouts.exists() and timeouts.read_text().strip() not in ("", "0"):
-        found = True
-        w(f"- **Gunicorn worker timeouts/kills:** {timeouts.read_text().strip()} (gunicorn-error.log).")
+    for run in [run_dir] + sorted({d for d in replace.values()} | {d.parent for _, d in extras}):
+        crashes = worker_crashes(run)
+        if crashes:
+            found = True
+            w(f"- **Gunicorn workers died or timed out in run `{run.name}`** "
+              f"(`{load_json(run / 'environment.json', {}).get('gunicorn_flags', '?')}`): "
+              + ", ".join(f"{k} × {v}" for k, v in crashes.items()) + " (gunicorn-error.log).")
     if not found:
         w("Nothing flagged automatically.")
     w("")
@@ -476,7 +527,9 @@ def build(run_dir: Path, notes: str | None) -> str:
     # 6. Memory-based sizing
     all_res = []
     for name in ORDER:
-        all_res += read_resources(run_dir / name / "resources.csv")
+        all_res += read_resources(scdir(name) / "resources.csv")
+    for _, ex_dir in extras:
+        all_res += read_resources(ex_dir / "resources.csv")
     g_rss = peak(all_res, "gunicorn_rss_mb")
     workers = max((int(float(r["gunicorn_workers"])) for r in all_res if r.get("gunicorn_workers")), default=0)
     c_mem = peak(all_res, "celery_cgroup_peak_mb") or peak(all_res, "celery_rss_mb")
@@ -544,6 +597,9 @@ def build(run_dir: Path, notes: str | None) -> str:
                              "detections; real faces were not exercised (no face fixtures)." if selfie_partial else "real faces from the supplied fixtures."),
         "The selfie gallery's face embeddings are random vectors (cost of matching is realistic, matches are not).",
         "One run, no repetitions: expect ±10–20 % between runs on a laptop.",
+        "k6's CSV timestamps have one-second resolution: the RPS columns are approximate.",
+        "No nginx: gunicorn closes idle keep-alive connections after 2 s and rejects large bodies by closing "
+        "the connection, which shows up as network errors that nginx would absorb.",
     ]
     if smoke:
         caveats.insert(0, "SMOKE RUN: tiny data and short profiles; no capacity conclusion can be drawn.")
@@ -557,11 +613,17 @@ def main():
     parser.add_argument("--run-dir", required=True)
     parser.add_argument("--out")
     parser.add_argument("--notes")
+    parser.add_argument("--replace", action="append", default=[], metavar="SCENARIO=RUN_DIR",
+                        help="take this scenario from another run folder (noted in the report)")
+    parser.add_argument("--extra", action="append", default=[], metavar="TITLE=SCENARIO_DIR",
+                        help="add a diagnostic section from another run's scenario folder")
     args = parser.parse_args()
     run_dir = Path(args.run_dir).resolve()
     notes = Path(args.notes).read_text() if args.notes else None
     out = Path(args.out) if args.out else run_dir / "REPORT.md"
-    out.write_text(build(run_dir, notes))
+    replace = {k: Path(v).resolve() for k, v in (r.split("=", 1) for r in args.replace)}
+    extras = [(t, Path(d).resolve()) for t, d in (e.split("=", 1) for e in args.extra)]
+    out.write_text(build(run_dir, notes, replace, extras))
     print(f"report: written to {out}")
 
 

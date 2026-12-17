@@ -14,6 +14,9 @@ const PHOTOS = Number(__ENV.UPLOAD_PHOTOS || 100);
 const PARALLEL = 3;
 const FILES = SEED.upload_files;
 // Each VU keeps two photos in memory (all of them in every VU would be ~40 MB x VUs).
+// k6 only lets a VU open files that the first init pass (__VU == 0) opened, so
+// that pass opens every photo once.
+if (__VU === 0) FILES.forEach((f) => open(`${RUN_DIR}/upload_images/${f}`, 'b'));
 const MINE = [0, 1].map((k) => open(`${RUN_DIR}/upload_images/${FILES[(__VU * 2 + k) % FILES.length]}`, 'b'));
 
 const uploaded = new Counter('uploads_ok');
