@@ -11,6 +11,7 @@ an empty variable means the feature does nothing. Tick each line before launch.
 | The site is up but the database, cache or broker is not | Uptime monitor on `/api/health/ready/` (keyword check on `"ready"`, 5-minute interval) | `503` or no `"ready"` |
 | **Celery beat or the worker or Redis stopped** (reminders, payment reconcile, face scan, token cleanup all silently stop) | **Heartbeat**: `HEARTBEAT_URL` | the monitor hears nothing for 15 minutes |
 | **Backups stopped** | `BACKUP_PING_URL` (a second heartbeat monitor) | nothing for 26 hours |
+| **Media copy stopped** | `MEDIA_SYNC_PING_URL` (a third heartbeat monitor, optional) | nothing for 26 hours |
 | Code errors | **Sentry** (`SENTRY_DSN`, `VITE_SENTRY_DSN`) | new issue, or an issue seen more than N times |
 | Certificate about to expire | the uptime monitor's certificate check | fewer than 14 days left |
 | Disk or memory full | a VPS-level alert (Hostinger panel or `df -h` check from the monitor) | disk above 80 %, memory above 90 % for 10 minutes |
@@ -78,6 +79,7 @@ which `backup_database` requests after every **successful** backup.
 - [ ] Uptime monitor shows green for `/api/health/`, `/api/health/ready/` and `/`.
 - [ ] Stopping `laverna-beat` for 15 minutes triggered the heartbeat alert (then restarted).
 - [ ] `systemctl list-timers laverna-backup.timer` shows the next run, and the last backup file is in the bucket.
+- [ ] `systemctl list-timers laverna-media-sync.timer` shows the next run; one test photo was deleted and restored from the copy bucket (docs/14 section 8).
 - [ ] A restore drill was done from that backup (docs/14 section 8) and the date is recorded.
 - [ ] A test error reached Sentry with nothing personal in it.
 - [ ] `journalctl --disk-usage` is below the cap; `df -h` has room.

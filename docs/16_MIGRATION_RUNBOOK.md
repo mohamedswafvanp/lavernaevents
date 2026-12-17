@@ -56,7 +56,7 @@ Nothing in the code depends on Render, Supabase or Pages. Leftover compatibility
    Open three photos through `https://media.example.com/...` (the names in the database are relative).
 5. **Deploy the real release** on the VPS if it is not already the one live (it should be the same commit). Remove `--first` seeds' effect:
    `seed_defaults` only creates what is missing, so restored plans, prices and the admin are untouched.
-6. **Razorpay**: change the webhook URL to `https://app.example.com/api/payments/webhook/` (docs/14 section 10 for IP allow-list notes);
+6. **Razorpay**: change the webhook URL to `https://app.example.com/api/payments/webhook/` (signature only; no IP allow-list, see docs/14 section 10);
    keep the same webhook secret value in `laverna.env`, or generate a new one in both places.
 7. **Switch DNS**: `app.example.com` -> the VPS (A record). TTL is 300, so most visitors arrive within minutes.
    Remove the Pages custom-domain attachment last. Wait for `dig +short app.example.com` to show the new address from two resolvers.

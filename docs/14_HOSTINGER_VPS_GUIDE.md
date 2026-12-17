@@ -218,9 +218,49 @@ the restored schema, and leaves your data alone); `systemctl enable --now` the s
 DNS at the new server. Media is on R2 and is untouched. Expect to lose everything written
 since the last backup (at most a day with the default timer).
 
-**What this does not cover:** the media bucket. Photos are not in the database backup.
-Turn on R2 object versioning or a periodic bucket-to-bucket copy if losing a photo
-matters; that is not set up here.
+### Media (photos) copy
+
+`backup_database` covers the database only. Photos live in the media bucket, so they need
+their own protection.
+
+**R2 has no object versioning.** Checked 2026-12-17 against Cloudflare's R2 docs: on the
+S3 API compatibility page `PutBucketVersioning` and `GetBucketVersioning` are marked
+"Not Implemented", and the R2 feature and bucket pages list no versioning feature. (Docs change:
+look again before you rely on this.) So a deleted or overwritten photo cannot be recovered
+from the bucket itself. The documented fallback is a **scheduled copy to a second private
+bucket**:
+
+1. Create a second bucket (for example `laverna-media-copy`), **private**, no public
+   domain. Create two R2 API tokens: one that can only **read** the media bucket, one that
+   can only **write** the copy bucket. Neither is the app's media token or the database
+   backup token.
+2. `sudo apt install rclone` (rclone needs no config file: the env file defines the two
+   remotes, `SRC` and `DST`).
+3. Install the templates:
+```
+sudo install -m 600 -o laverna -g laverna deploy/env/rclone-media.env.example /srv/laverna/shared/rclone-media.env
+sudo nano /srv/laverna/shared/rclone-media.env     # fill in the endpoint, keys, bucket names
+sudo cp deploy/systemd/laverna-media-sync.{service,timer} /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl start laverna-media-sync.service && journalctl -u laverna-media-sync -n 30   # first run; long if there is a lot of media
+sudo systemctl enable --now laverna-media-sync.timer
+```
+4. It uses `rclone copy --ignore-existing`: it only **adds** files. It never deletes and
+   never overwrites in the copy, which is the point (a mistaken delete or overwrite in the
+   live bucket does not spread). The cost is that the copy keeps files deleted on purpose,
+   including photos removed for privacy reasons. When a user's photos are deleted for a
+   privacy request, delete them from the copy bucket too, by hand.
+5. Restore a file or a folder: `rclone copy DST:laverna-media-copy/gallery/ SRC:media/gallery/ --ignore-existing`
+   (needs a token that can write the media bucket; use a temporary one).
+6. Drill once before launch: delete a test photo from the media bucket, restore it from the
+   copy, open it through the media domain.
+7. Optional: set `MEDIA_SYNC_PING_URL` to a heartbeat monitor so a missed night is noticed.
+   Also compare object counts monthly (`rclone size SRC:media` and `rclone size DST:laverna-media-copy`).
+
+Not verified: the unit passes `systemd-analyze verify`, but rclone is **not installed on the
+development machine, so the copy and restore commands were never run**, against R2 or locally.
+Do the drill in step 6 before relying on it. R2 also has a "bucket lock" feature (retention
+rules); I did not evaluate it.
 
 ## 9. Cloudflare in front (optional)
 
@@ -241,16 +281,12 @@ in this repository or in the automated tests uses live keys.
 3. Webhook: URL `https://app.example.com/api/payments/webhook/`, events
    `payment.captured`, `order.paid`, `payment.failed`; set a new secret and put it in
    `RAZORPAY_WEBHOOK_SECRET`. The secret is not the key secret.
-4. **IP whitelisting.** Two directions:
-   * *Razorpay -> you (webhook):* Razorpay publishes the addresses its webhooks come
-     from. Copy the **current** list from Razorpay's documentation (it changes, so it is
-     not written here) into an `allow ...;` list followed by `deny all;` inside a
-     dedicated `location = /api/payments/webhook/` block in nginx. The webhook is
-     already protected by its signature; the allow-list is a second layer, and a wrong
-     list silently drops real payments, so test it with a Razorpay test event first.
-   * *You -> Razorpay (API calls):* if the account has API IP restriction enabled,
-     whitelist the VPS's public **IPv4** (`curl -4 https://ifconfig.me`) and check it
-     does not also call out over IPv6.
+4. **No webhook IP allow-list.** Do not add one for now (decision 2026-12-17). The webhook is
+   authenticated by its signature (`RAZORPAY_WEBHOOK_SECRET`), and a wrong IP list silently drops
+   real payments. Revisit only if the owner decides to.
+   If the Razorpay account has *API IP restriction* enabled for calls **from** you, whitelist
+   the VPS's public **IPv4** (`curl -4 https://ifconfig.me`) and check it does not also call
+   out over IPv6.
 5. Restart: `sudo systemctl restart laverna-web laverna-worker`.
 6. Set the real plan prices in the admin panel and activate the plans (the seed ones are
    inactive placeholders).

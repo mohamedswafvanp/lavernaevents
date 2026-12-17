@@ -7,6 +7,7 @@ no secrets, no real values. Copy, edit, install. The step-by-step guide is
 | Path | Goes to |
 |---|---|
 | `env/laverna.env.example` | `/srv/laverna/shared/laverna.env` (mode 600, owner `laverna`) |
+| `env/rclone-media.env.example` | `/srv/laverna/shared/rclone-media.env` (mode 600; only for the media copy, docs/14 section 8) |
 | `nginx/laverna.conf`, `nginx/security-headers.conf` | `/etc/nginx/sites-available/`, `/etc/nginx/snippets/` |
 | `systemd/*.service`, `*.timer` | `/etc/systemd/system/` |
 | `logrotate/laverna` | `/etc/logrotate.d/laverna` |
