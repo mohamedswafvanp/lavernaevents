@@ -20,6 +20,7 @@ from config.startup_checks import (
     check_otp_sms_env,
     check_payments_env,
     check_production_env,
+    check_web_security_env,
 )
 
 # --------------------------------------------------
@@ -301,9 +302,11 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # proxy (same origin), so CORS is not even used. These are kept for local
 # development and as a fallback.
 
+# Production: empty unless set (the browser talks to the API through the
+# frontend host, so CORS is normally not needed at all).
 CORS_ALLOWED_ORIGINS = config(
     "CORS_ALLOWED_ORIGINS",
-    default="http://localhost:5173,http://127.0.0.1:5173",
+    default="http://localhost:5173,http://127.0.0.1:5173" if DEBUG else "",
     cast=Csv(),
 )
 
@@ -319,6 +322,12 @@ if RENDER_EXTERNAL_HOSTNAME:
     _render_origin = f"https://{RENDER_EXTERNAL_HOSTNAME}"
     if _render_origin not in CSRF_TRUSTED_ORIGINS:
         CSRF_TRUSTED_ORIGINS.append(_render_origin)
+
+# Cookie-authenticated writes (POST/PUT/PATCH/DELETE) must come from one of
+# these origins, the frontend origin (FRONTEND_URL) or the request's own host
+# (users/authentication.py). CSRF_TRUSTED_ORIGINS MUST therefore include the
+# frontend domain (for example https://lavernaevents.com), or those writes
+# return 403 when the frontend host differs from the API host.
 
 # --------------------------------------------------
 # Django REST Framework
@@ -478,8 +487,15 @@ SIMPLE_JWT = {
     ),
     "AUTH_HEADER_TYPES": ("Bearer",),
     "UPDATE_LAST_LOGIN": True,
+    # Every refresh issues a new refresh token and blacklists the old one.
+    # A second tab that still holds the old token is let in for
+    # REFRESH_REUSE_GRACE_SECONDS (decided from BlacklistedToken.blacklisted_at
+    # in the database, so it works on every host); see users/views.py.
+    "ROTATE_REFRESH_TOKENS": True,
     "BLACKLIST_AFTER_ROTATION": True,
 }
+
+REFRESH_REUSE_GRACE_SECONDS = config("REFRESH_REUSE_GRACE_SECONDS", default=30, cast=int)
 
 # --------------------------------------------------
 # Auth Cookies
@@ -494,6 +510,14 @@ AUTH_COOKIE_SECURE = config(
 AUTH_COOKIE_SAMESITE = config(
     "AUTH_COOKIE_SAMESITE",
     default="Lax",
+)
+
+check_web_security_env(
+    debug=DEBUG,
+    allowed_hosts=ALLOWED_HOSTS,
+    csrf_origins=CSRF_TRUSTED_ORIGINS,
+    cors_origins=CORS_ALLOWED_ORIGINS,
+    samesite=AUTH_COOKIE_SAMESITE,
 )
 
 # --------------------------------------------------
@@ -514,10 +538,15 @@ if not DEBUG:
     SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin"
     X_FRAME_OPTIONS = "DENY"
 
-    # Leave 0 while on *.onrender.com / *.pages.dev. Raise it (for example
-    # 31536000) only once you are on your own domain with HTTPS everywhere.
-    SECURE_HSTS_SECONDS = config("SECURE_HSTS_SECONDS", default=0, cast=int)
-    SECURE_HSTS_INCLUDE_SUBDOMAINS = SECURE_HSTS_SECONDS > 0
+    # One year by default. Set SECURE_HSTS_SECONDS=0 to switch it off (for
+    # example while testing on a host without working HTTPS).
+    SECURE_HSTS_SECONDS = config("SECURE_HSTS_SECONDS", default=31536000, cast=int)
+    # Off by default: through a proxy on the apex domain it would pin every
+    # subdomain to HTTPS. Turn on only when all subdomains are HTTPS.
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = (
+        config("SECURE_HSTS_INCLUDE_SUBDOMAINS", default=False, cast=bool)
+        and SECURE_HSTS_SECONDS > 0
+    )
     SECURE_HSTS_PRELOAD = False
 
 # --------------------------------------------------

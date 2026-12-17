@@ -25,6 +25,17 @@ With `DJANGO_DEBUG` off the backend refuses to start without:
 | Background jobs | `CELERY_BROKER_URL`, `CELERY_RESULT_BACKEND` |
 | Payments | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `PAYMENTS_ENABLED`, `THROTTLE_PAYMENT_CREATE`, `THROTTLE_PAYMENT_STATUS` |
 
+Web security (Phase 5A): with `DJANGO_DEBUG` off the backend also refuses to
+start if `DJANGO_ALLOWED_HOSTS` has a wildcard or only localhost, if
+`CSRF_TRUSTED_ORIGINS` / `CORS_ALLOWED_ORIGINS` hold non-https origins, or if
+`AUTH_COOKIE_SAMESITE` is not Lax/Strict. **`CSRF_TRUSTED_ORIGINS` must include
+the frontend domain** (the frontend origin from `FRONTEND_URL` is also accepted):
+a cookie-authenticated write whose `Origin`/`Referer` is not the API's own host,
+a trusted origin or the frontend returns 403. HSTS defaults to one year
+(`SECURE_HSTS_SECONDS=0` switches it off). Refresh tokens rotate on every
+refresh; `REFRESH_REUSE_GRACE_SECONDS` (default 30) lets a second tab reuse the
+old token briefly.
+
 The build step (`collectstatic`) imports the settings, so these must be
 available at build time too.
 
