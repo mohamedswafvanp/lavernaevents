@@ -2,7 +2,7 @@
 varchar lengths, row locks, migration 0009, constraint timing).
 
     TEST_PG_HOST=127.0.0.1 TEST_PG_PORT=55432 TEST_PG_USER=laverna_test \
-    TEST_PG_PASSWORD=<throwaway> python manage.py test --settings=config.test_settings_pg
+    TEST_PG_PASSWORD=<throwaway> python manage.py test --settings=config.settings_pg_test
 
 Everything else is exactly config.test_settings (mocked providers, no real
 side effects). The database must be a THROWAWAY server: Django creates and

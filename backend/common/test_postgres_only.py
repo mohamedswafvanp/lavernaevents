@@ -2,7 +2,7 @@
 and run only on PostgreSQL (the CI Postgres job, or locally:
 
     TEST_PG_HOST=127.0.0.1 TEST_PG_PORT=55432 TEST_PG_USER=... TEST_PG_PASSWORD=... \
-        python manage.py test --settings=config.test_settings_pg
+        python manage.py test --settings=config.settings_pg_test
 
 On SQLite they are skipped. The two schema tests run everywhere.
 """

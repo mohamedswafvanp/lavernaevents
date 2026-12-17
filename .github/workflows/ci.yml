@@ -29,6 +29,9 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements.txt
       - run: pip install -r requirements.txt
+      # The face-scan tests exercise image/video helpers that need these two
+      # (the face_recognition/dlib library itself is not needed; it is mocked).
+      - run: pip install "numpy==2.2.1" "opencv-python-headless>=4.10.0.84,<5"
       - run: python manage.py check --settings=config.test_settings
       - run: python manage.py makemigrations --check --dry-run --settings=config.test_settings
       - run: python manage.py test --settings=config.test_settings
@@ -67,14 +70,17 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements.txt
       - run: pip install -r requirements.txt
+      # The face-scan tests exercise image/video helpers that need these two
+      # (the face_recognition/dlib library itself is not needed; it is mocked).
+      - run: pip install "numpy==2.2.1" "opencv-python-headless>=4.10.0.84,<5"
       - name: Migrate an empty database
-        run: python manage.py migrate --settings=config.test_settings_pg
+        run: python manage.py migrate --settings=config.settings_pg_test
       - name: Reverse and re-apply invitations 0009
         run: |
-          python manage.py migrate invitations 0008 --settings=config.test_settings_pg
-          python manage.py migrate --settings=config.test_settings_pg
-      - run: python manage.py makemigrations --check --dry-run --settings=config.test_settings_pg
-      - run: python manage.py test --settings=config.test_settings_pg
+          python manage.py migrate invitations 0008 --settings=config.settings_pg_test
+          python manage.py migrate --settings=config.settings_pg_test
+      - run: python manage.py makemigrations --check --dry-run --settings=config.settings_pg_test
+      - run: python manage.py test --settings=config.settings_pg_test
 
   frontend:
     runs-on: ubuntu-latest
