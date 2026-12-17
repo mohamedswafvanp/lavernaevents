@@ -12,23 +12,22 @@ every push (`dependency-audit` job, report only).
 |---|---|---|---|---|
 | Django | 6.1.2 | **6.1.4** | 9 (fixed in 6.1.3 / 6.1.4) | **Fixed** (patch). |
 | djangorestframework | 3.18.0 | **3.18.2** | 3 (Accept parsing cost, upload limit bypass, token proxy delete) | **Fixed** (patch). |
-| Pillow | 12.3.0 | 12.3.0 | 42, all fixed only in **13.0.0** | **Not applied: major version.** See below. |
+| Pillow | 12.3.0 | **13.0.0** | 42, all fixed only in **13.0.0** | **Upgraded (major) in its own commit.** See below. |
 
 Checked after the two patch upgrades, in a clean virtualenv: 793 tests pass,
 no migration drift.
 
-### Pillow 13 (decision needed)
+### Pillow 13
 
 Pillow decodes every photo and selfie that users upload, so these advisories
 (decoders reading past a buffer, use-after-free in TIFF, filters) matter more
-here than in a typical app. The fix is a major version (13.0.0). As an
-experiment only (not committed), the full suite also passes on Pillow 13.0.0
-(793 tests OK in a scratch virtualenv). Not verified: real uploads of
-unusual formats, and the `face_recognition`/dlib stack on 13.
-**Recommendation:** upgrade to 13.0.0 before launch, run the suite and a manual
-upload/selfie smoke test. Until then the exposure is limited by the existing
-guards: magic-byte and format checks, pixel and size caps, authenticated
-uploads (photographers and organizers), and a throttled public selfie endpoint.
+here than in a typical app. The fix is a major version, so it is its own
+commit (Phase 5B, first commit) and can be reverted alone.
+Verified: the full suite (793 tests) passes on 13.0.0 in a clean virtualenv.
+Not verified by me: real uploads of unusual formats and the
+`face_recognition`/dlib stack on 13 (the owner tests uploads, face scan and
+selfie search locally). **If any fails, pin the latest 12.x patch instead**
+(revert this commit; 12.x keeps the advisories listed above).
 
 ## Frontend (npm audit): 22 advisories before, 3 after
 
