@@ -107,6 +107,7 @@ Not done / not verified: lazy-loading recharts and WebP logos (optional, skipped
 
 ## Phase 5: Production readiness (tests, workers, Redis, Sentry, backups, final audit, launch checklist)
 **Status:** 5A (tests and security hardening) code complete on `phase-5-production` (2026-12-17), branched from `phase-4-content-legal`; not pushed, merged or deployed. 5B (workers/schedules), 5C (deploy kit, backups) and 5D (final audit, launch checklist) not started.
+**5B (workers, schedules, health) code complete 2026-12-17; not pushed.** 5C and 5D not started.
 
 Decided 2026-12-17: `pip-audit`/`npm audit` allowed, patch and minor upgrades only; throwaway `postgres:16` in Docker on port 55432 for the Postgres run (never the local 5432); selfie search stays synchronous (monitor it under load, launch checklist); refresh-rotation grace window kept in the database (`BlacklistedToken.blacklisted_at`, 30 s), not Redis; backups will be encrypted (age or gpg, key off the VPS) to a private bucket; anonymize warns and needs explicit confirmation for an active paid plan and never refunds; `CSRF_TRUSTED_ORIGINS` must include the frontend domain; `/api/health/ready/` cached about 30 s, `HEALTH_CHECK_STORAGE` off by default, uptime monitor uses `/api/health/`; seed prices stay marked as placeholders; launch checklist: Hostinger plan with at least 4 GB RAM (8 GB recommended) for the face worker.
 
@@ -126,9 +127,21 @@ Env (new): `REFRESH_REUSE_GRACE_SECONDS` (30), `SECURE_HSTS_SECONDS` (default no
 
 Deploy notes: set `CSRF_TRUSTED_ORIGINS` to include the frontend domain **before** deploying (cookie writes from that origin return 403 otherwise; the origin of `FRONTEND_URL` is also accepted). Check `DJANGO_ALLOWED_HOSTS` is not localhost-only and trusted origins are https, or startup refuses. Existing sessions keep working; after the first refresh each browser gets a rotated refresh cookie. Run `pip install -r requirements.txt` (the local venv still has Django 6.1.2 / DRF 3.18.0).
 
+**5B (2026-12-17):**
+- **Pillow 13.0.0** in its own commit (`2d4f6a6`, revert it alone to fall back; then pin the latest 12.x patch). Suite passes on it; real uploads, face scan and selfie search are for the owner to test locally.
+- **Face scan lease** replaces the long row lock: `gallery.GalleryMedia.face_scan_lease_until` (migration `gallery.0004`, additive, nullable). Claim = one UPDATE; scan runs with no lock and no transaction; result saved in a short transaction only if the lease is still ours (otherwise discarded). `FACE_SCAN_LEASE_SECONDS` (600). A crashed worker's photo is retried after the lease; a failed scan releases it at once.
+- **Scheduled jobs** (Celery beat, `common/tasks.py`, single-flight, each a repeatable management command): reconcile_payments (10 min), expire_subscriptions (hourly), close_stale_voice_calls (hourly), purge_face_data (daily), flushexpiredtokens (daily), plus the existing reminders and face sweep. Guide: `docs/13_BACKGROUND_JOBS.md` (includes the cron fallback without Redis).
+- **`sweep_orphan_files`**: dry run by default, `--apply` to delete; only upload folders, skips files under 24 h, refuses on an empty database, max 500 per run; scheduled weekly as a report only.
+- **Redis**: cache and throttle counters on `REDIS_URL` (key prefix, 2 s timeouts); broker and result backend default to `REDIS_URL`; worker prefetch 1, children recycled after 200 tasks. The throttle **fails open** if the cache is down (logged), so a Redis outage does not take the API down.
+- **`/api/health/ready/`**: database, cache, broker (when configured), storage only with `HEALTH_CHECK_STORAGE`; remembered 30 s; no error text in the body. `/api/health/` stays the uptime-monitor URL.
+- **Privacy**: reviews are kept after account deletion (`LAWYER:` marked).
+- Tests: 793 -> 855 (+14 lease, +47 background/sweeper/health/settings, +1 production settings). 855 OK on SQLite (4 Postgres-only skipped; project venv and clean scratch venv on Django 6.1.4 / Pillow 13), 855 OK on Postgres 16 (0 skipped); no migration drift; frontend tsc/lint/build OK.
+- New env names: `FACE_SCAN_LEASE_SECONDS`, `HEALTH_READY_CACHE_SECONDS`, `HEALTH_CHECK_STORAGE`.
+- Not verified: a real Redis, worker and beat (tests run tasks directly; the cache-down paths are mocked); `/api/health/ready/` broker check against a live broker; GitHub Actions; the Privacy and delete-account UI in a browser. The orphan sweeper was tested on local file storage only, not on an S3/R2 bucket (`listdir` and `get_modified_time` are standard storage calls, but check the dry run on R2 before `--apply`).
+
 Not verified / not done:
-- **Pillow** (42 advisories, fix is 13.0.0, a major version) is not upgraded; the suite passes on 13.0.0 in a scratch venv. Decision needed before launch (`docs/12`). `tar`/`glob`/`minimatch` remain via `@capacitor/cli` (out of scope).
-- GitHub Actions has not run. Redis/Celery worker not exercised for real (eager mode in tests); face scanning still claims a photo with a row lock held during the scan (no lease), so a long video holds one transaction.
+- **Pillow** was upgraded to 13.0.0 in 5B (see above). `tar`/`glob`/`minimatch` remain via `@capacitor/cli` (out of scope).
+- GitHub Actions has not run. Redis/Celery worker not exercised for real (eager mode in tests); (the face-scan row lock was replaced by a lease in 5B).
 - Not tested in a browser: the delete-account dialog and the Origin check through the real Cloudflare Pages proxy (the proxy forwards `Origin`; confirm on the first deploy).
 - Reviews carry only a display name and are not linked to an account, so account deletion cannot remove them (the Privacy page says to email us).
 - Selfie search stays synchronous: watch its latency under load (launch checklist).
