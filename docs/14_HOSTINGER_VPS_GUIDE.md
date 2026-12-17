@@ -67,6 +67,8 @@ deploy; they can stay.)
 
 ## 4. PostgreSQL
 
+**Client version:** the `pg_dump`/`pg_restore` major version must match the server's (never newer). Install `postgresql-client-16` alongside `postgresql-16` (from the PGDG repository if your Ubuntu ships another major), and check `pg_dump --version`. A newer client writes SQL an older server rejects (restore fails with `unrecognized configuration parameter "transaction_timeout"`).
+
 ```bash
 sudo -u postgres psql <<'SQL'
 CREATE ROLE laverna LOGIN PASSWORD 'PUT-A-LONG-RANDOM-PASSWORD-HERE';

@@ -23,6 +23,7 @@ Nothing in the code depends on Render, Supabase or Pages. Leftover compatibility
 2. R2 buckets (`media` public with `media.example.com`; `backups` private) and tokens.
 3. First deploy of the **same commit** that runs on Render, with `--first`. Use a **new** `DJANGO_SECRET_KEY`
    (everybody has to sign in again once; the old key never leaves the old host).
+3b. **Postgres client version:** `pg_dump`/`pg_restore` on the VPS must have the same major version as the VPS server, never newer; install `postgresql-client-16` with the server. When dumping the old Supabase database, use a client at least as new as *its* server, and restore into a VPS server of the same or newer major.
 4. Backups running and one **restore drill** done (docs/14 section 8). Monitoring checklist (docs/15) green.
 5. Rehearsal: restore a recent Supabase dump into a scratch database on the VPS, run the app against it
    (`manage.sh check`, log in as a test organizer, open a gallery, run a selfie search, send one test SMS/email
