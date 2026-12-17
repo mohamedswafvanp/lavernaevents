@@ -124,11 +124,12 @@ def resources_line(rows):
         return ["Resources: not sampled (remote run: sample on the server, see README)."]
     workers = [int(float(r["gunicorn_workers"])) for r in rows if r.get("gunicorn_workers")]
     return [
-        "| Peak CPU | Peak RAM used | Peak swap | Gunicorn RSS | Workers (min-max) | New worker PIDs | "
+        "| Peak CPU | Peak RAM used | Peak swap | Gunicorn RSS (PSS) | Largest worker | Workers (min-max) | New worker PIDs | "
         "Celery RSS | Celery cgroup peak | DB connections | Queue | Photos waiting for scan |",
-        "|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|",
+        "|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|",
         f"| {num(peak(rows, 'cpu_pct'), ' %')} | {num(peak(rows, 'mem_used_mb'), ' MB')} | "
-        f"{num(peak(rows, 'swap_used_mb'), ' MB')} | {num(peak(rows, 'gunicorn_rss_mb'), ' MB')} | "
+        f"{num(peak(rows, 'swap_used_mb'), ' MB')} | {num(peak(rows, 'gunicorn_rss_mb'), ' MB')} "
+        f"({num(peak(rows, 'gunicorn_pss_mb'), ' MB')}) | {num(peak(rows, 'gunicorn_worker_max_rss_mb'), ' MB')} | "
         f"{(min(workers), max(workers)) if workers else '-'} | {first_last(rows, 'gunicorn_new_pids')[1] or 0} | "
         f"{num(peak(rows, 'celery_rss_mb'), ' MB')} | "
         f"{num(peak(rows, 'celery_cgroup_peak_mb') or peak(rows, 'celery_cgroup_mb'), ' MB')} | "

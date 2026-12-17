@@ -29,7 +29,8 @@ from pathlib import Path
 
 FIELDS = [
     "ts", "cpu_pct", "mem_used_mb", "mem_avail_mb", "swap_used_mb", "load1",
-    "gunicorn_workers", "gunicorn_rss_mb", "gunicorn_new_pids",
+    "gunicorn_workers", "gunicorn_rss_mb", "gunicorn_pss_mb", "gunicorn_master_rss_mb",
+    "gunicorn_worker_max_rss_mb", "gunicorn_new_pids",
     "celery_procs", "celery_rss_mb", "celery_cgroup_mb", "celery_cgroup_peak_mb",
     "db_conns", "celery_queue", "face_pending",
 ]
@@ -85,6 +86,19 @@ def rss_mb(pid):
         with open(f"/proc/{pid}/status") as f:
             for line in f:
                 if line.startswith("VmRSS:"):
+                    return int(line.split()[1]) / 1024
+    except OSError:
+        pass
+    return 0.0
+
+
+def pss_mb(pid):
+    """Proportional set size: shared pages split between the processes sharing them."""
+
+    try:
+        with open(f"/proc/{pid}/smaps_rollup") as f:
+            for line in f:
+                if line.startswith("Pss:"):
                     return int(line.split()[1]) / 1024
     except OSError:
         pass
@@ -176,8 +190,12 @@ def main():
                     fresh = set(workers) - seen_workers
                     new_pids += len(fresh)
                     seen_workers |= fresh
+                procs = tree(gpid, kids)
                 row.update(gunicorn_workers=len(workers), gunicorn_new_pids=new_pids,
-                           gunicorn_rss_mb=round(sum(rss_mb(p) for p in tree(gpid, kids)), 1))
+                           gunicorn_rss_mb=round(sum(rss_mb(p) for p in procs), 1),
+                           gunicorn_pss_mb=round(sum(pss_mb(p) for p in procs), 1),
+                           gunicorn_master_rss_mb=round(rss_mb(gpid), 1),
+                           gunicorn_worker_max_rss_mb=round(max((rss_mb(p) for p in workers), default=0), 1))
 
             cpid = read_pid(args.celery_pid, args.celery_pidfile)
             if cpid:
