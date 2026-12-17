@@ -438,8 +438,50 @@ def background_scan_enabled() -> bool:
     return config("FACE_SCAN_BACKGROUND", default=True, cast=bool)
 
 
+def celery_scan_enabled() -> bool:
+    """True when a real Celery broker is configured (FACE_SCAN_IN_CELERY):
+    the web process then only enqueues and a worker does the scanning."""
+
+    from django.conf import settings
+
+    return bool(getattr(settings, "FACE_SCAN_IN_CELERY", False))
+
+
+def request_scan() -> bool:
+    """Ask for waiting photos to be scanned. The ONLY call web code makes.
+
+    * With a Celery broker: enqueue `gallery.scan_pending_faces` and return.
+      If the broker is down the request still succeeds; the scheduled sweep
+      (beat) picks the photos up later. No scanning ever runs in the web
+      process in this mode.
+    * Without one (single-process hosts, local development): the old
+      background thread, so a small deployment still works.
+
+    Returns True when a scan was queued or started.
+    """
+
+    if not background_scan_enabled():
+        return False
+
+    if celery_scan_enabled():
+        try:
+            from .tasks import scan_pending_faces
+
+            scan_pending_faces.delay()
+            return True
+        except Exception:
+            logger.warning(
+                "Could not queue the face scan; the scheduled sweep will pick the photos up.",
+                exc_info=True,
+            )
+            return False
+
+    return start_background_scan()
+
+
 def start_background_scan() -> bool:
-    """Scan waiting photos in a background thread of this web process.
+    """Scan waiting photos in a background thread of this web process
+    (the fallback of request_scan() when no Celery broker is configured).
 
     Only one such thread runs per process; asking again while it is busy
     does nothing, because the running thread keeps looking for newly

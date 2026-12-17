@@ -16,4 +16,9 @@ app.conf.beat_schedule = {
         "task": "invitations.send_due_reminders",
         "schedule": crontab(minute="*/10"),
     },
+    # Sweep: picks up photos whose upload-time enqueue was lost (broker down).
+    "scan-pending-faces-every-15-minutes": {
+        "task": "gallery.scan_pending_faces",
+        "schedule": crontab(minute="*/15"),
+    },
 }

@@ -633,6 +633,15 @@ check_payments_env(
 
 CELERY_BROKER_URL = config("CELERY_BROKER_URL", default="redis://localhost:6379/0")
 CELERY_RESULT_BACKEND = config("CELERY_RESULT_BACKEND", default="redis://localhost:6379/0")
+# Face scanning runs in a Celery worker when a broker is configured (REDIS_URL
+# or CELERY_BROKER_URL set in the environment); the web request then only
+# enqueues. Without one, the old in-process thread is the fallback.
+FACE_SCAN_IN_CELERY = config(
+    "FACE_SCAN_IN_CELERY",
+    default=bool(REDIS_URL or config("CELERY_BROKER_URL", default="")),
+    cast=bool,
+)
+
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
