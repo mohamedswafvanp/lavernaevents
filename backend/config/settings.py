@@ -448,6 +448,11 @@ if REDIS_URL:
         "default": {
             "BACKEND": "django.core.cache.backends.redis.RedisCache",
             "LOCATION": REDIS_URL,
+            # Own key prefix, so the cache can share a Redis database with the
+            # Celery broker without ever touching its keys.
+            "KEY_PREFIX": "laverna",
+            # A Redis outage must fail fast, not hang every request.
+            "OPTIONS": {"socket_connect_timeout": 2, "socket_timeout": 2},
         }
     }
 else:
@@ -528,7 +533,7 @@ if not DEBUG:
     # Render terminates TLS and forwards the original scheme in this header.
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_SSL_REDIRECT = config("SECURE_SSL_REDIRECT", default=True, cast=bool)
-    SECURE_REDIRECT_EXEMPT = [r"^api/health/$"]
+    SECURE_REDIRECT_EXEMPT = [r"^api/health/(ready/)?$"]
 
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
@@ -631,8 +636,16 @@ check_payments_env(
 # Celery
 # --------------------------------------------------
 
-CELERY_BROKER_URL = config("CELERY_BROKER_URL", default="redis://localhost:6379/0")
-CELERY_RESULT_BACKEND = config("CELERY_RESULT_BACKEND", default="redis://localhost:6379/0")
+# Broker: CELERY_BROKER_URL, else REDIS_URL, else a local Redis. Results use
+# the broker unless CELERY_RESULT_BACKEND says otherwise.
+CELERY_BROKER_URL = config("CELERY_BROKER_URL", default="") or REDIS_URL or "redis://localhost:6379/0"
+CELERY_RESULT_BACKEND = config("CELERY_RESULT_BACKEND", default="") or CELERY_BROKER_URL
+CELERY_RESULT_EXPIRES = 3600
+CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+# One job at a time per worker process: a face scan can run for minutes, and a
+# prefetched job would wait behind it.
+CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+CELERY_WORKER_MAX_TASKS_PER_CHILD = 200  # recycles the process; bounds memory growth of dlib/numpy
 # Face scanning runs in a Celery worker when a broker is configured (REDIS_URL
 # or CELERY_BROKER_URL set in the environment); the web request then only
 # enqueues. Without one, the old in-process thread is the fallback.
@@ -674,3 +687,15 @@ LOGGING = {
         },
     },
 }
+
+# --------------------------------------------------
+# Health checks
+# --------------------------------------------------
+# /api/health/        liveness: answers 200 if the process is up. Point the
+#                     uptime monitor here.
+# /api/health/ready/  readiness: database, cache and broker. The answer is
+#                     remembered for HEALTH_READY_CACHE_SECONDS so polling it
+#                     cannot load the database. Storage is only checked when
+#                     HEALTH_CHECK_STORAGE=True (it makes a call to the bucket).
+HEALTH_READY_CACHE_SECONDS = config("HEALTH_READY_CACHE_SECONDS", default=30, cast=int)
+HEALTH_CHECK_STORAGE = config("HEALTH_CHECK_STORAGE", default=False, cast=bool)

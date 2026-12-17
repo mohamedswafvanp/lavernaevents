@@ -174,7 +174,7 @@ OWN_DATA_ROUTES = [
 
 # Routes that are deliberately not tenant-scoped (public, auth, or platform data).
 NOT_OWNER_SCOPED = {
-    "health-check", "register", "verify-mobile", "resend-otp", "login", "token-refresh", "logout", "me",
+    "health-check", "health-ready", "register", "verify-mobile", "resend-otp", "login", "token-refresh", "logout", "me",
     "delete-account", "change-password", "forgot-password", "reset-password",
     "plan-list", "plan-detail", "subscribe", "change-plan", "portal-access", "topup-pack-list",
     "create-checkout-session", "payment-verify", "razorpay-webhook", "create-topup-checkout-session",

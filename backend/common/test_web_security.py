@@ -126,6 +126,16 @@ class ProductionSettingsTests(SimpleTestCase):
         self.assertEqual(module.X_FRAME_OPTIONS, "DENY")
         self.assertFalse(module.DEBUG)
 
+    def test_both_health_endpoints_skip_the_https_redirect(self):
+        import re
+
+        exempt = self.load().SECURE_REDIRECT_EXEMPT
+
+        for path in ("api/health/", "api/health/ready/"):
+            self.assertTrue(any(re.match(pattern, path) for pattern in exempt), path)
+
+        self.assertFalse(any(re.match(pattern, "api/auth/login/") for pattern in exempt))
+
     def test_cors_is_empty_unless_set(self):
         self.assertEqual(self.load().CORS_ALLOWED_ORIGINS, [])
 
