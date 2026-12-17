@@ -106,7 +106,32 @@ Values to supply (names only, frontend): `VITE_LEGAL_NAME`, `VITE_LEGAL_ADDRESS`
 Not done / not verified: lazy-loading recharts and WebP logos (optional, skipped); the CSP has not been checked in a browser against a real payment (Report-Only); the Privacy list of processors describes the target stack, so it is ahead of today's test hosting until launch; font files are plain TTF (large; WOFF2 conversion needs a tool not installed here); voice wording is still in the organizer send screens (disabled option with a message, by the Phase 3 decision), the template upload dialog and `lib/channels.ts`.
 
 ## Phase 5: Production readiness (tests, workers, Redis, Sentry, backups, final audit, launch checklist)
-**Status:** not started
+**Status:** 5A (tests and security hardening) code complete on `phase-5-production` (2026-12-17), branched from `phase-4-content-legal`; not pushed, merged or deployed. 5B (workers/schedules), 5C (deploy kit, backups) and 5D (final audit, launch checklist) not started.
+
+Decided 2026-12-17: `pip-audit`/`npm audit` allowed, patch and minor upgrades only; throwaway `postgres:16` in Docker on port 55432 for the Postgres run (never the local 5432); selfie search stays synchronous (monitor it under load, launch checklist); refresh-rotation grace window kept in the database (`BlacklistedToken.blacklisted_at`, 30 s), not Redis; backups will be encrypted (age or gpg, key off the VPS) to a private bucket; anonymize warns and needs explicit confirmation for an active paid plan and never refunds; `CSRF_TRUSTED_ORIGINS` must include the frontend domain; `/api/health/ready/` cached about 30 s, `HEALTH_CHECK_STORAGE` off by default, uptime monitor uses `/api/health/`; seed prices stay marked as placeholders; launch checklist: Hostinger plan with at least 4 GB RAM (8 GB recommended) for the face worker.
+
+Done (5A):
+- **Tests (+217):** auth over HTTP (`users/test_auth_api.py`, 53: register, OTP expiry/attempts/lockout/cooldown, login and cookie flags, refresh rotation and grace, logout, change/reset password, Origin check); cross-tenant matrix (`common/test_idor.py`, 10: every owner-scoped route against another organizer, an anonymous caller and a photographer; **fails if a new route is not listed**); photographers (24, was 0); gallery API (14); webhook edge cases (18); public RSVP/scan/selfie/download/review throttles incl. IP-header spoofing (12); events API (18, was 3) and dashboard; web-security settings and no-DEBUG-leak (21); Postgres-only race tests (7); anonymize (24); face tasks (16).
+- **Security:** cookie-authenticated writes need an allowed `Origin`/`Referer` (403 otherwise; Bearer and the webhook are exempt); refresh tokens rotate, the old one is blacklisted, and a second tab may reuse it for `REFRESH_REUSE_GRACE_SECONDS` (30) for an access token only; logout, password change/reset and account deletion revoke with **no** grace (blacklist timestamp set to 1970); startup refuses SameSite=None, wildcard or localhost-only `DJANGO_ALLOWED_HOSTS`, and non-https `CSRF_TRUSTED_ORIGINS`/`CORS_ALLOWED_ORIGINS` when DEBUG is off; HSTS defaults to one year (subdomains off, no preload); production CORS is empty by default; tests prove 404/500 leak nothing and the browsable API is off.
+- **DPDP erasure:** `users/anonymize.py`, `manage.py anonymize_user <id> [--apply] [--ack-paid-subscription]` (dry run by default) and `POST /api/auth/delete-account/` (password, `confirm`; 409 with plan details for an active paid plan until `acknowledge_paid_subscription`). Payment, TopupPurchase and Subscription rows stay linked to an anonymous shell user; events, guests, files, templates, notifications, OTPs and photographer grants are removed; no refund. Frontend: "Delete my account" in Account settings; Privacy page names Sentry and explains deletion and retained payment records (`LAWYER:` marked).
+- **Face scan:** `gallery.scan_pending_faces` Celery task (single flight, loops until empty, re-checks once); web code only calls `request_scan()` (enqueue); the in-process thread remains only when no broker is configured (`FACE_SCAN_IN_CELERY`, default on when `REDIS_URL` or `CELERY_BROKER_URL` is set). Beat sweep every 15 minutes.
+- **CI:** `.github/workflows/ci.yml` (SQLite job, Postgres 16 service job that also migrates an empty DB and reverses/re-applies `invitations.0009`, frontend checks, report-only dependency audit). Not run on GitHub (nothing pushed).
+- **Dependencies:** Django 6.1.4, DRF 3.18.2, `npm audit fix` (non-breaking); `docs/12_DEPENDENCY_AUDIT.md`.
+
+Migrations: `users.0007_user_anonymized_at` (additive, nullable).
+
+Checks: 793 backend tests OK on SQLite (4 Postgres-only skipped) and 793 OK on Postgres 16; was 576. `check` clean, no migration drift. `tsc -b --noEmit` clean, lint 0 errors / 2 existing warnings, `vite build` OK (scratch dir). On Postgres: migration `invitations.0009` applies, reverses and re-applies; the event-limit and send-quota races hold under real row locks. Run locally with `config.settings_pg_test` (needs `TEST_PG_*`).
+
+Env (new): `REFRESH_REUSE_GRACE_SECONDS` (30), `SECURE_HSTS_SECONDS` (default now 31536000), `SECURE_HSTS_INCLUDE_SUBDOMAINS` (False), `FACE_SCAN_IN_CELERY`. CI only: `TEST_PG_HOST/PORT/USER/PASSWORD/NAME`.
+
+Deploy notes: set `CSRF_TRUSTED_ORIGINS` to include the frontend domain **before** deploying (cookie writes from that origin return 403 otherwise; the origin of `FRONTEND_URL` is also accepted). Check `DJANGO_ALLOWED_HOSTS` is not localhost-only and trusted origins are https, or startup refuses. Existing sessions keep working; after the first refresh each browser gets a rotated refresh cookie. Run `pip install -r requirements.txt` (the local venv still has Django 6.1.2 / DRF 3.18.0).
+
+Not verified / not done:
+- **Pillow** (42 advisories, fix is 13.0.0, a major version) is not upgraded; the suite passes on 13.0.0 in a scratch venv. Decision needed before launch (`docs/12`). `tar`/`glob`/`minimatch` remain via `@capacitor/cli` (out of scope).
+- GitHub Actions has not run. Redis/Celery worker not exercised for real (eager mode in tests); face scanning still claims a photo with a row lock held during the scan (no lease), so a long video holds one transaction.
+- Not tested in a browser: the delete-account dialog and the Origin check through the real Cloudflare Pages proxy (the proxy forwards `Origin`; confirm on the first deploy).
+- Reviews carry only a display name and are not linked to an account, so account deletion cannot remove them (the Privacy page says to email us).
+- Selfie search stays synchronous: watch its latency under load (launch checklist).
 
 ## Decisions and notes
 
