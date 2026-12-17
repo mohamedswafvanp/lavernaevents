@@ -26,9 +26,12 @@ import os
 import tempfile
 import threading
 import time
+from datetime import timedelta
 
 from decouple import config
 from django.db import connections, transaction
+from django.db.models import Q
+from django.utils import timezone
 
 from .retention import closed_event_q, face_search_closed
 
@@ -306,13 +309,52 @@ def _scan_one(library, media) -> tuple[str, list[list[float]]]:
         return GalleryMedia.FaceScanStatus.FAILED, []
 
 
+# How long a worker owns a photo it is scanning. Longer than the slowest scan
+# (a video is capped at MAX_VIDEO_SCAN_SECONDS plus copying it), so a healthy
+# scan never loses its claim; a crashed worker's photo is retried after this.
+SCAN_LEASE_SECONDS = config("FACE_SCAN_LEASE_SECONDS", default=600, cast=int)
+
+
+def _claim(media_id: int):
+    """Take the lease on one waiting photo. Returns (media, lease_until), or
+    (None, None) if there is nothing to do or another worker holds it.
+
+    One short UPDATE; the row is not kept locked afterwards."""
+
+    from .models import GalleryMedia
+
+    now = timezone.now()
+    lease_until = now + timedelta(seconds=SCAN_LEASE_SECONDS)
+
+    claimed = (
+        GalleryMedia.objects.filter(
+            Q(face_scan_lease_until__isnull=True) | Q(face_scan_lease_until__lt=now),
+            pk=media_id,
+            media_type__in=scannable_media_types(),
+            face_scan_status=GalleryMedia.FaceScanStatus.PENDING,
+        )
+        # Past the face-data retention window: never rebuild purged data.
+        .exclude(closed_event_q("event__"))
+        .update(face_scan_lease_until=lease_until)
+    )
+
+    if not claimed:
+        return None, None
+
+    return GalleryMedia.objects.filter(pk=media_id).first(), lease_until
+
+
 def scan_media(media_id: int) -> str | None:
     """Scan one waiting photo. Returns the new status, or None when there
     was nothing to do (already scanned, deleted, a video this server cannot
-    read, or another process is scanning it right now).
+    read, or another worker holds its lease).
 
-    The row stays locked while it is scanned, so two web workers (or a
-    worker and the management command) never process the same photo.
+    Three short steps and no long transaction: claim (one UPDATE setting a
+    lease), scan (no database lock at all - a video can take minutes), then
+    save (one short transaction that only succeeds if the photo is still
+    PENDING and still holds OUR lease). If the lease was lost - the photo was
+    deleted, its event closed, or the scan outlived the lease and another
+    worker took over - the result is discarded rather than written twice.
     Raises FaceSearchUnavailable - without touching the photo - when the
     library is missing.
     """
@@ -321,33 +363,41 @@ def scan_media(media_id: int) -> str | None:
 
     library = _load_library()
 
+    media, lease_until = _claim(media_id)
+
+    if media is None:
+        return None
+
+    try:
+        status, encodings = _scan_one(library, media)
+    except BaseException:
+        # Let go at once so the next run does not wait out the lease.
+        GalleryMedia.objects.filter(pk=media_id, face_scan_lease_until=lease_until).update(
+            face_scan_lease_until=None
+        )
+        raise
+
     with transaction.atomic():
-        media = (
-            GalleryMedia.objects.select_for_update(skip_locked=True)
-            .filter(
+        saved = (
+            GalleryMedia.objects.filter(
                 pk=media_id,
-                media_type__in=scannable_media_types(),
                 face_scan_status=GalleryMedia.FaceScanStatus.PENDING,
+                face_scan_lease_until=lease_until,
             )
-            # Past the face-data retention window: never rebuild purged data.
             .exclude(closed_event_q("event__"))
-            .first()
+            .update(face_scan_status=status, face_scan_lease_until=None, updated_at=timezone.now())
         )
 
-        if media is None:
+        if not saved:
+            logger.info("Face scan result for media %s discarded: its lease was lost.", media_id)
             return None
-
-        status, encodings = _scan_one(library, media)
 
         # Replace, never append: scanning the same photo twice must not
         # leave duplicate faces.
-        FaceEmbedding.objects.filter(media=media).delete()
+        FaceEmbedding.objects.filter(media_id=media_id).delete()
         FaceEmbedding.objects.bulk_create(
-            [FaceEmbedding(media=media, encoding_json=json.dumps(encoding)) for encoding in encodings]
+            [FaceEmbedding(media_id=media_id, encoding_json=json.dumps(encoding)) for encoding in encodings]
         )
-
-        media.face_scan_status = status
-        media.save(update_fields=["face_scan_status", "updated_at"])
 
     return status
 

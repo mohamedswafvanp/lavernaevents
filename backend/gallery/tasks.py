@@ -3,8 +3,9 @@
 `request_scan()` (gallery/face_scan.py) enqueues `gallery.scan_pending_faces`
 after an upload or a "scan again"; beat also runs it every few minutes as a
 sweep, which is what recovers photos if the broker was down at upload time.
-Photos are claimed one at a time with a row lock (`select_for_update(skip_locked)`
-in scan_media), so two workers never scan the same photo.
+Photos are claimed one at a time with a short lease (a timestamp on the row,
+see scan_media), so two workers never scan the same photo and no database
+transaction stays open while a long video is scanned.
 """
 
 import logging
