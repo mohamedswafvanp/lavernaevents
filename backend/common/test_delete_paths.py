@@ -273,19 +273,18 @@ class AdminPanelDeletePathTests(LocalFilesMixin, TestCase):
 
         self.assertRefused(self.delete_user(self.world.organizer), "payment records")
 
-    def test_paid_subscription_blocks_with_the_payment_message(self):
+    def test_subscriptions_free_or_paid_do_not_block_and_cascade(self):
+        # Only one ACTIVE subscription per user: an expired free one (history)
+        # and a current paid one.
+        now = timezone.now()
         Subscription.objects.create(
-            user=self.world.organizer, plan=self._plan(100), expires_at=timezone.now() + timedelta(days=30),
+            user=self.world.organizer, plan=self._plan(0), status=Subscription.Status.EXPIRED,
+            expires_at=now - timedelta(days=1),
         )
-
-        self.assertRefused(self.delete_user(self.world.organizer), "payment records")
-
-    def test_free_subscription_does_not_block(self):
-        Subscription.objects.create(
-            user=self.world.organizer, plan=self._plan(0), expires_at=timezone.now() + timedelta(days=30),
-        )
+        Subscription.objects.create(user=self.world.organizer, plan=self._plan(100), expires_at=now + timedelta(days=30))
 
         self.assertEqual(self.delete_user(self.world.organizer).status_code, 200)
+        self.assertFalse(Subscription.objects.filter(user_id=self.world.organizer.pk).exists())
         self.assertOnDisk(self.world.all_files(), False)
 
     def test_own_template_used_by_another_organizer_blocks_with_its_own_message(self):

@@ -190,11 +190,9 @@ def _check_user_can_be_deleted(user: User) -> None:
 
     from invitations.models import Invitation
 
-    if (
-        Payment.objects.filter(user=user).exists()
-        or TopupPurchase.objects.filter(user=user).exists()
-        or Subscription.objects.filter(user=user, plan__price__gt=0).exists()
-    ):
+    # The same rows that PROTECT the user. Subscriptions (free or paid)
+    # cascade with the user, as before.
+    if Payment.objects.filter(user=user).exists() or TopupPurchase.objects.filter(user=user).exists():
         raise AdminError(PAYMENT_RECORDS_MESSAGE, code="in_use")
 
     if Invitation.objects.filter(template__owner=user).exclude(event__organizer=user).exists():

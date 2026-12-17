@@ -173,13 +173,13 @@ Done:
 - **Guest delete** (`guests.services.delete_guest`): the guest's invitation card images and PDFs are removed after the commit (`common/file_cleanup.py`).
 - **Admin-panel template delete**: preview and background images are removed after the commit. A template that is in use is still refused with 409 and keeps its files.
 - **Admin-panel user delete**: the user's events go first, through `events.services.delete_event`, then the user, so their own template on their own invitations no longer blocks the delete. It is refused **before anything is deleted**, with a correct message, when the user has:
-  - a `Payment`, a `TopupPurchase` or a subscription on a paid plan: "payment records…", 409 `in_use`;
+  - a `Payment` or a `TopupPurchase` row (the rows that PROTECT the user today): "payment records…", 409 `in_use`;
   - an own template used on another organizer's invitation: 409 `template_in_use` (new code).
   
-  Free-plan subscriptions still cascade. Any other PROTECT names the records in the message.
+  Subscriptions (free or paid) are not a block and cascade with the user, as before (owner decision; an earlier commit on this branch had a paid-subscription block, removed in a later commit). Any other PROTECT names the records in the message.
 - **Django `/admin/`**: delete is off (no delete button or page, no bulk "delete selected") for Event, User, Guest, GalleryMedia and InvitationTemplate, through `common/admin_mixins.NoDeleteAdminMixin`. The list page shows a note pointing to the admin panel. Editing, inlines and the other actions are unchanged.
 
-Checks: backend 949 OK on SQLite (7 skipped) and 949 OK on Postgres 16 (throwaway container on 55432, removed; 0 skipped). Before: 930; +19 in `common/test_delete_paths.py`, which uses real files in a temporary local `MEDIA_ROOT`. With the fixes stashed, 23 of those tests fail and 1 errors. No migrations, no new dependencies, frontend untouched.
+Checks: backend 948 OK on SQLite (7 skipped) and 948 OK on Postgres 16 (throwaway container on 55432, removed; 0 skipped). Before: 930; +18 in `common/test_delete_paths.py`, which uses real files in a temporary local `MEDIA_ROOT`. With the fixes stashed, those tests failed (checked before the subscription block was removed). No migrations, no new dependencies, frontend untouched.
 
 Not verified:
 - On an S3/R2 bucket (the storage API calls are the same ones used by event delete).
