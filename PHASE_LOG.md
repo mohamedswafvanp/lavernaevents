@@ -106,7 +106,7 @@ Values to supply (names only, frontend): `VITE_LEGAL_NAME`, `VITE_LEGAL_ADDRESS`
 Not done / not verified: lazy-loading recharts and WebP logos (optional, skipped); the CSP has not been checked in a browser against a real payment (Report-Only); the Privacy list of processors describes the target stack, so it is ahead of today's test hosting until launch; font files are plain TTF (large; WOFF2 conversion needs a tool not installed here); voice wording is still in the organizer send screens (disabled option with a message, by the Phase 3 decision), the template upload dialog and `lib/channels.ts`.
 
 ## Phase 5: Production readiness (tests, workers, Redis, Sentry, backups, final audit, launch checklist)
-**Status:** 5A (tests and security hardening) code complete on `phase-5-production` (2026-12-17), branched from `phase-4-content-legal`; not pushed, merged or deployed. 5B (workers/schedules), 5C (deploy kit, backups) and 5D (final audit, launch checklist) not started.
+**Status:** 5A (tests and security hardening) code complete on `phase-5-production` (2026-12-17), branched from `phase-4-content-legal`; not pushed, merged or deployed. 5B, 5C and 5D complete (see below).
 **5B (workers, schedules, health) code complete 2026-12-17; not pushed.** 5C and 5D not started.
 **5C (deploy kit, backups, Sentry, runbooks) code complete 2026-12-17; not pushed.** 5D not started.
 
@@ -150,6 +150,14 @@ Deploy notes: set `CSRF_TRUSTED_ORIGINS` to include the frontend domain **before
 - Tests: 855 -> 929 (+17 seed, +19 Sentry/heartbeat, +35 backups, +3 real-Postgres backup). 929 OK on SQLite (7 skipped: the Postgres-only ones) and 929 OK on Postgres 16 (0 skipped), clean venv with Django 6.1.4 / Pillow 13 / sentry-sdk 2.78; no migration drift; frontend tsc/lint (same 2 warnings)/build OK. **The project venv needs `pip install -r requirements.txt` (sentry-sdk): without it 2 Sentry tests error.** No frontend test runner exists: `scrubEvent.ts` was checked with a throwaway Node script, not a committed test.
 - New env names: `SENTRY_*`, `HEARTBEAT_URL`, `BACKUP_*` (incl. `BACKUP_GNUPGHOME`, `BACKUP_GPG_PASSPHRASE_FILE`), `ADMIN_*`, frontend `VITE_SENTRY_*`; deploy-only `LAVERNA_HOST`. No migrations in 5C.
 - Not verified: anything on a real Hostinger VPS (certbot, ufw, systemd start, the nginx include paths on a real box); R2 uploads (S3 store tested with a mocked client, folder store for real); Sentry delivery to a real project; heartbeat to a real monitor; Razorpay live mode and the webhook IP list (the list is not in the repo on purpose); the migration runbook was never rehearsed; the frontend Sentry path was not run in a browser; GitHub Actions has not run (the new `deploy-kit` job and the `postgresql-client` step included). The media bucket is not backed up by `backup_database`.
+
+**5D (2026-12-17):**
+- **R2 versioning checked** in Cloudflare's docs: `PutBucketVersioning`/`GetBucketVersioning` are "Not Implemented" on the S3 compatibility page and no versioning feature is listed. So media gets a **nightly additive copy** to a second private bucket: `deploy/systemd/laverna-media-sync.{service,timer}`, `deploy/env/rclone-media.env.example`, `rclone copy --ignore-existing` (never deletes or overwrites), docs/14 section 8, monitoring row in docs/15. `systemd-analyze verify` passes; **rclone is not installed here, so the copy and restore were never run**.
+- **No Razorpay webhook IP allow-list** (owner decision): removed from docs/14 and docs/16; the signature is the protection.
+- **docs/17_LAUNCH_CHECKLIST.md**: sizing (>= 4 GB, 8 GB recommended), Pillow 13 test slot, real prices + activate plans/packs after `seed_defaults`, Razorpay live steps, `CSRF_TRUSTED_ORIGINS`, HSTS raise, restore and media drills, selfie-latency watch, go/no-go, and the **first 48 hours** list (Sentry, heartbeat, payments reconcile, webhook deliveries, backup run, disk, CSP Report-Only warnings).
+- **Final audit** `audit/08_FINAL_AUDIT.md` (git-ignored): overall 5.5 -> 7.3 (backend 8, frontend 7, security 8, tests 7, deployment 7, content/legal 7); lists what remains. Entry bundle grew to 722 kB (228 gz) from 434 kB; not investigated.
+- Tests: 929 OK on SQLite (7 skipped) and 929 OK on Postgres 16 (0 skipped), same as 5C; no migration drift; tsc clean, lint 0 errors / same 2 warnings, build OK. No code changed in 5D besides deploy templates and docs.
+- Not verified: everything listed under 5C, plus the media copy.
 
 Not verified / not done:
 - **Pillow** was upgraded to 13.0.0 in 5B (see above). `tar`/`glob`/`minimatch` remain via `@capacitor/cli` (out of scope).
