@@ -142,9 +142,10 @@ cannot crash it either. It reads the **same** `laverna.env`: there is no second 
 
 nginx sends only the POST to this pool and allows **5 selfie searches in flight for the
 whole site** (`limit_conn` on a constant key, not per IP). The 6th gets an immediate 503
-with a JSON body and `Retry-After: 30`; the scan page says "temporarily unavailable, try
-again". The cap is an estimate: `cap = floor(6.7 s × selfies/s at saturation)`; re-derive it
-from the staging run (docs/18 section 9) and change the number in `laverna.conf`. One extra
+with a JSON body and `Retry-After: 30`; the scan page shows "Photo search is busy right
+now. Please try again in a minute." (any other 503 keeps "temporarily unavailable"). The
+cap is an estimate: `cap = floor(6.7 s × selfies/s at saturation)`; re-derive it from
+the staging run (docs/18 section 9) and change the number in `laverna.conf`. One extra
 worker costs about 0.5 GB and a CPU core.
 
 The environment file: copy `deploy/env/laverna.env.example` to
