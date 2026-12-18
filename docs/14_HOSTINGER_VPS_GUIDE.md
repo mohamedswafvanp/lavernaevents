@@ -154,6 +154,11 @@ The environment file: copy `deploy/env/laverna.env.example` to
 start when something required is missing, and the error names the variable.
 **`CSRF_TRUSTED_ORIGINS` must contain `https://app.example.com`**, otherwise every
 cookie-authenticated write returns 403.
+The template also sets six rate limits above the backend defaults (`THROTTLE_UPLOAD`,
+`THROTTLE_SEND`, `THROTTLE_GUEST_PUBLIC`, `THROTTLE_ANON`, `THROTTLE_SELFIE`,
+`THROTTLE_SELFIE_HOUR`). They were checked on a laptop only (docs/19): keep them, then
+re-check them on staging with a test from one shared IP. A value that does not parse
+(e.g. `200/mn`) turns that limit off with only a log warning, so copy them exactly.
 
 Cap the system journal in `/etc/systemd/journald.conf` (`SystemMaxUse=500M`,
 `MaxRetentionSec=1month`) and `systemctl restart systemd-journald`. Gunicorn, Celery
